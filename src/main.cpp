@@ -25,20 +25,36 @@ int main(int argc, char* argv[]){
     MTL::Device* device = MTL::CreateSystemDefaultDevice();//get the gpu
     metalLayer->setDevice(device);//handing it to thw layer, without this the layer has no GPU to give drawables for.
     printf("GPU: %s\n", device->name()->utf8String());
-    
+    MTL::CommandQueue* queue = device->newCommandQueue();
+    metalLayer->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
+    int pw = 0, ph = 0;
+    SDL_Metal_GetDrawableSize(window, &pw, &ph);
+    metalLayer->setDrawableSize(CGSizeMake(pw,ph));
+    printf("pw = %d ph = %d \n", pw, ph);
     
     
     bool running = true; //a flag that controls the loop
     SDL_Event event;//tracks whatever happened
     while(running){//each pass is one frame
+        //open the pool
+        NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
+        //ask the layer for next drawable
+        CA::MetalDrawable* drawable = metalLayer->nextDrawable();
+        if(drawable){
+            //drawing code
+            
+        }
+        pool->release();
         while(SDL_PollEvent(&event)){ //& passes the reference, checks whether anything happened since last time, returns true if yes
             if(event.type == SDL_QUIT) running = false;
             if(event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) running = false;
+        
+            
  
         }
 
     }
-
+    queue->release();
     device->release();
     SDL_Metal_DestroyView(view);
     SDL_DestroyWindow(window);          //garbage collection
