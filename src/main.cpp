@@ -12,11 +12,11 @@ constexpr int SCREEN_HEIGHT = 1080;
 int main(int argc, char* argv[]){
     //runtime error thingie 
     if(SDL_Init(SDL_INIT_VIDEO) < 0){
-    throw std::runtime_error(std::string("SDL_Init failed!! why?: ")+SDL_GetError());
+        throw std::runtime_error(std::string("SDL_Init failed!! why?: ")+SDL_GetError());
     }
     //creating window using sdl2
     //basically a pointer that points to a variable of sdl_window type thingie
-    SDL_Window* window = SDL_CreateWindow("Tofu", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH, SCREEN_HEIGHT, SDL_WINDOW_METAL| SDL_WINDOW_ALLOW_HIGHDPI );
+    SDL_Window* window = SDL_CreateWindow("Tofu", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH, SCREEN_HEIGHT, SDL_WINDOW_METAL| SDL_WINDOW_ALLOW_HIGHDPI| SDL_WINDOW_RESIZABLE);
     if(window == nullptr){
         throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
     }
@@ -58,17 +58,16 @@ int main(int argc, char* argv[]){
             enc->endEncoding();
             cb->presentDrawable(drawable);
             cb->commit();
-            
-
-            
         }
         pool->release();
         while(SDL_PollEvent(&event)){ //& passes the reference, checks whether anything happened since last time, returns true if yes
             if(event.type == SDL_QUIT) running = false;
             if(event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) running = false;
-        
-            
- 
+            if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED){
+                SDL_Metal_GetDrawableSize(window, &pw, &ph);
+                metalLayer->setDrawableSize(CGSizeMake(pw,ph));
+                printf("pw = %d ph = %d \n", pw, ph);
+            }
         }
 
     }
