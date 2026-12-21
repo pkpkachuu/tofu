@@ -6,6 +6,7 @@
 #include <Metal/Metal.hpp>
 #include <QuartzCore/QuartzCore.hpp>
 #include <cstdio>
+#include <cmath>
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
 int main(int argc, char* argv[]){
@@ -40,8 +41,25 @@ int main(int argc, char* argv[]){
         NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
         //ask the layer for next drawable
         CA::MetalDrawable* drawable = metalLayer->nextDrawable();
-        if(drawable){
+        if(drawable){//asking layer for a texture to draw onto, if app is minimised or gpu crashes, no drawable is available and frame can be safely skipped
             //drawing code
+            float t = SDL_GetTicks()/1000.0f;
+            double red = (std::sin(t)+1.0)*0.5;
+            double green = (std::sin(t + 2.094f) + 1.0) * 0.5;
+            double blue  = (std::sin(t + 4.188f) + 1.0) * 0.5;
+            MTL::RenderPassDescriptor* pass = MTL::RenderPassDescriptor::renderPassDescriptor();
+            MTL::RenderPassColorAttachmentDescriptor* colorAttachment = pass->colorAttachments()->object(0);
+            colorAttachment->setTexture(drawable->texture()); //draw into the drawable
+            colorAttachment->setLoadAction(MTL::LoadActionClear);// fill it with color at start
+            colorAttachment->setStoreAction(MTL::StoreActionStore); //keep the result at end
+            colorAttachment->setClearColor(MTL::ClearColor(red, green, blue, 1.0));
+            MTL::CommandBuffer* cb = queue->commandBuffer();
+            MTL::RenderCommandEncoder* enc = cb->renderCommandEncoder(pass);
+            enc->endEncoding();
+            cb->presentDrawable(drawable);
+            cb->commit();
+            
+
             
         }
         pool->release();
