@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.20)
 project(tofu LANGUAGES CXX)
 
@@ -17,3 +18,13 @@ target_link_libraries(tofu PRIVATE
     "-framework QuartzCore"
     "-framework Metal"
 )
+add_custom_command(
+  OUTPUT ${CMAKE_BINARY_DIR}/triangle.air
+  COMMAND xcrun -sdk macosx metal -c ${CMAKE_SOURCE_DIR}/shaders/triangle.metal -o ${CMAKE_BINARY_DIR}/triangle.air
+  DEPENDS ${CMAKE_SOURCE_DIR}/shaders/triangle.metal)
+add_custom_command(
+  OUTPUT ${CMAKE_BINARY_DIR}/shaders.metallib
+  COMMAND xcrun -sdk macosx metallib ${CMAKE_BINARY_DIR}/triangle.air -o ${CMAKE_BINARY_DIR}/shaders.metallib
+  DEPENDS ${CMAKE_BINARY_DIR}/triangle.air)
+add_custom_target(shaders DEPENDS ${CMAKE_BINARY_DIR}/shaders.metallib)
+add_dependencies(tofu shaders)

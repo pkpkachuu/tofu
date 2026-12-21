@@ -7,6 +7,7 @@
 #include <QuartzCore/QuartzCore.hpp>
 #include <cstdio>
 #include <cmath>
+#include <string>
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
 int main(int argc, char* argv[]){
@@ -27,12 +28,39 @@ int main(int argc, char* argv[]){
     metalLayer->setDevice(device);//handing it to thw layer, without this the layer has no GPU to give drawables for.
     printf("GPU: %s\n", device->name()->utf8String());
     MTL::CommandQueue* queue = device->newCommandQueue();
+    char* base = SDL_GetBasePath();
+    std::string libPath = std::string(base) + std::string("shaders.metallib");
+    SDL_free(base);
+    NS::Error* err = nullptr;
+
+    MTL::Library* library = device->newLibrary(   NS::String::string(libPath.c_str(),NS::UTF8StringEncoding ), &err);
+    if(!library){
+        printf("%s",err->localizedDescription()->utf8String() );
+        return -1;
+    } 
+
+
     metalLayer->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
     int pw = 0, ph = 0;
     SDL_Metal_GetDrawableSize(window, &pw, &ph);
     metalLayer->setDrawableSize(CGSizeMake(pw,ph));
     printf("pw = %d ph = %d \n", pw, ph);
     
+    MTL::Function* vs = library->newFunction(
+    NS::String::string("vs_main", NS::UTF8StringEncoding));
+    MTL::Function* fs = library->newFunction(
+    NS::String::string("fs_main", NS::UTF8StringEncoding));
+
+    MTL::RenderPipelineDescriptor* pd = MTL::RenderPipelineDescriptor::alloc()->init();
+    pd->setVertexFunction(vs);
+    pd->setFragmentFunction( fs );   
+    pd->colorAttachments()->object(0)->setPixelFormat(metalLayer->pixelFormat());   
+    MTL::RenderPipelineState* pso = device->newRenderPipelineState(pd, &err);
+    if(!pso){
+        printf("%s",err->localizedDescription()->utf8String() );
+        return -1;
+    }
+
     
     bool running = true; //a flag that controls the loop
     SDL_Event event;//tracks whatever happened
@@ -55,6 +83,8 @@ int main(int argc, char* argv[]){
             colorAttachment->setClearColor(MTL::ClearColor(red, green, blue, 1.0));
             MTL::CommandBuffer* cb = queue->commandBuffer();
             MTL::RenderCommandEncoder* enc = cb->renderCommandEncoder(pass);
+            enc->setRenderPipelineState(pso);
+            enc->drawPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(0), NS::UInteger(3));
             enc->endEncoding();
             cb->presentDrawable(drawable);
             cb->commit();
@@ -71,6 +101,11 @@ int main(int argc, char* argv[]){
         }
 
     }
+    pd->release();
+    vs->release();
+    fs->release();
+    library->release();
+    pso->release();
     queue->release();
     device->release();
     SDL_Metal_DestroyView(view);
