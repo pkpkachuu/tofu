@@ -10,13 +10,13 @@
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
 int main(int argc, char* argv[]){
-    //runtime error thingie
+    //runtime error thingie 
     if(SDL_Init(SDL_INIT_VIDEO) < 0){
         throw std::runtime_error(std::string("SDL_Init failed!! why?: ")+SDL_GetError());
     }
     //creating window using sdl2
     //basically a pointer that points to a variable of sdl_window type thingie
-    SDL_Window* window = SDL_CreateWindow("Tofu", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH, SCREEN_HEIGHT, SDL_WINDOW_METAL| SDL_WINDOW_ALLOW_HIGHDPI| SDL_WINDOW_RESIZABLE |SDL_WINDOW_BORDERLESS);
+    SDL_Window* window = SDL_CreateWindow("Tofu", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH, SCREEN_HEIGHT, SDL_WINDOW_METAL| SDL_WINDOW_ALLOW_HIGHDPI| SDL_WINDOW_RESIZABLE);
     if(window == nullptr){
         throw std::runtime_error(std::string("SDL_CreateWindow failed: ") + SDL_GetError());
     }
