@@ -1,3 +1,3 @@
 build/
 *.air
-*.metallib
+*.metallib.DS_Store
