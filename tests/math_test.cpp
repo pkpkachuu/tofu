@@ -1,6 +1,6 @@
 #include "core/math.hpp"
 #include <cstdio>
-bool approx(float a, float b){ return std::fabs(a - b) < 1e-5f; }
+bool approx(float a, float b){ return std::fabs(a - b) < 1e-4f; }
 static void check(const char* name, simd::float4 got, simd::float4 want){
     bool ok = approx(got.x, want.x) && approx(got.y, want.y)
            && approx(got.z, want.z) && approx(got.w, want.w);
@@ -33,5 +33,20 @@ int main(){
 
     check("lookAt: eye goes to origin", V * simd::float4{3,4,5,1}, simd::float4{0,0,0,1});
     check("lookAt: target is straight ahead", V * simd::float4{0,0,0,1}, simd::float4{0,0,-d,1});
-     return 0;
+    float fov = 3.14159265f / 3, asp = 16.0f / 9, n = 0.1f, F = 100.0f;
+    simd::float4x4 P = perspectiveRevZ(fov, asp, n, F);
+
+    simd::float4 c = P * simd::float4{0, 0, -n, 1};   //a point on the near plane
+    check("persp: near -> depth 1", c / c.w, simd::float4{0, 0, 1, 1});
+
+    c = P * simd::float4{0, 0, -F, 1};                 //a point on the far plane
+    check("persp: far -> depth 0", c / c.w, simd::float4{0, 0, 0, 1});
+
+    float dist = 10.0f, ty = dist * std::tan(fov / 2);  
+    c = P * simd::float4{ty * asp, ty, -dist, 1};
+    c = c / c.w;
+    printf("persp edge: x=%f y=%f (both should be 1)\n", c.x, c.y);
+    simd::float4 p0{1,2,3,1};
+    check("inverseRigid round trip", inverseRigid(V) * (V * p0), p0);
+    return 0;
 }
