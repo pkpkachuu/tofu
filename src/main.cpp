@@ -8,10 +8,11 @@
 #include <cstdio>
 #include <cmath>
 #include <string>
+#include <dispatch/dispatch.h>
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
 int main(int argc, char* argv[]){
-    //runtime error thingie 
+    //runtime error thingie
     if(SDL_Init(SDL_INIT_VIDEO) < 0){
         throw std::runtime_error(std::string("SDL_Init failed!! why?: ")+SDL_GetError());
     }
@@ -37,8 +38,8 @@ int main(int argc, char* argv[]){
     if(!library){
         printf("%s",err->localizedDescription()->utf8String() );
         return -1;
-    } 
-
+    }
+    dispatch_semaphore_t frameSem = dispatch_semaphore_create(3);
 
     metalLayer->setPixelFormat(MTL::PixelFormatBGRA8Unorm);
     int pw = 0, ph = 0;
@@ -53,8 +54,8 @@ int main(int argc, char* argv[]){
 
     MTL::RenderPipelineDescriptor* pd = MTL::RenderPipelineDescriptor::alloc()->init();
     pd->setVertexFunction(vs);
-    pd->setFragmentFunction( fs );   
-    pd->colorAttachments()->object(0)->setPixelFormat(metalLayer->pixelFormat());   
+    pd->setFragmentFunction( fs );
+    pd->colorAttachments()->object(0)->setPixelFormat(metalLayer->pixelFormat());
     MTL::RenderPipelineState* pso = device->newRenderPipelineState(pd, &err);
     if(!pso){
         printf("%s",err->localizedDescription()->utf8String() );
@@ -65,6 +66,7 @@ int main(int argc, char* argv[]){
     bool running = true; //a flag that controls the loop
     SDL_Event event;//tracks whatever happened
     while(running){//each pass is one frame
+        dispatch_semaphore_wait(frameSem, DISPATCH_TIME_FOREVER);
         //open the pool
         NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
         //ask the layer for next drawable
@@ -87,8 +89,12 @@ int main(int argc, char* argv[]){
             enc->drawPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(0), NS::UInteger(3));
             enc->endEncoding();
             cb->presentDrawable(drawable);
+            cb->addCompletedHandler( [ frameSem ](MTL::CommandBuffer*){ dispatch_semaphore_signal(frameSem);} );
             cb->commit();
         }
+        else {
+           dispatch_semaphore_signal(frameSem);
+       }
         pool->release();
         while(SDL_PollEvent(&event)){ //& passes the reference, checks whether anything happened since last time, returns true if yes
             if(event.type == SDL_QUIT) running = false;
@@ -101,6 +107,12 @@ int main(int argc, char* argv[]){
         }
 
     }
+    dispatch_semaphore_wait(frameSem, DISPATCH_TIME_FOREVER);
+    dispatch_semaphore_wait(frameSem, DISPATCH_TIME_FOREVER);
+    dispatch_semaphore_wait(frameSem, DISPATCH_TIME_FOREVER);
+    dispatch_semaphore_signal(frameSem);
+    dispatch_semaphore_signal(frameSem);
+    dispatch_semaphore_signal(frameSem);
     pd->release();
     vs->release();
     fs->release();
@@ -110,6 +122,7 @@ int main(int argc, char* argv[]){
     device->release();
     SDL_Metal_DestroyView(view);
     SDL_DestroyWindow(window);          //garbage collection
+    dispatch_release(frameSem);
     SDL_Quit();
     return 0;
 
