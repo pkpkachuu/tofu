@@ -9,6 +9,8 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 find_package(SDL2 REQUIRED)
 
 add_executable(tofu src/main.cpp src/metal_impl.cpp)
+add_executable(math_test tests/math_test.cpp)
+target_include_directories(math_test PRIVATE src)
 
 target_include_directories(tofu PRIVATE third_party/metal-cpp)
 
