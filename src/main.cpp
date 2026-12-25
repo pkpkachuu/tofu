@@ -9,8 +9,47 @@
 #include <cmath>
 #include <string>
 #include <dispatch/dispatch.h>
+#include <vector>
+#include <cstdint>
+#include <algorithm>
+#include "core/math.hpp"
+#include "room.hpp"
+#include "stb_image.h"
+#include "character.hpp"
+#include "char_gpu.hpp"
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
+constexpr int kMSAA = 1;//1 = off, 4 = msaa 4x (5b), everything below follows this
+
+//helpers
+static MTL::RenderPipelineState* makePSO(MTL::Device* dev, MTL::Library* lib,
+                                         const char* vsName, const char* fsName, MTL::PixelFormat colorFmt) {
+    MTL::Function* vsf = lib->newFunction(NS::String::string(vsName, NS::UTF8StringEncoding));
+    MTL::Function* fsf = lib->newFunction(NS::String::string(fsName, NS::UTF8StringEncoding));
+    if (!vsf || !fsf) { printf("shader function not found: %s / %s\n", vsName, fsName); return nullptr; }
+    MTL::RenderPipelineDescriptor* d = MTL::RenderPipelineDescriptor::alloc()->init();
+    d->setVertexFunction(vsf);
+    d->setFragmentFunction(fsf);
+    d->colorAttachments()->object(0)->setPixelFormat(colorFmt);
+    d->setDepthAttachmentPixelFormat(MTL::PixelFormatDepth32Float);
+    d->setRasterSampleCount(kMSAA);
+    NS::Error* e = nullptr;
+    MTL::RenderPipelineState* p = dev->newRenderPipelineState(d, &e);
+    if (!p) printf("pipeline error: %s\n", e->localizedDescription()->utf8String());
+    d->release(); vsf->release(); fsf->release();
+    return p;
+}
+//read only texture filled from cpu memory
+static MTL::Texture* makeUploadTexture(MTL::Device* dev, MTL::PixelFormat fmt, int w, int h,
+                                       const void* data, size_t bytesPerRow) {
+    MTL::TextureDescriptor* d = MTL::TextureDescriptor::texture2DDescriptor(fmt, w, h, false);
+    d->setUsage(MTL::TextureUsageShaderRead);
+    MTL::Texture* t = dev->newTexture(d);
+    t->replaceRegion(MTL::Region::Make2D(0, 0, w, h), 0, data, bytesPerRow);
+    return t;
+}
+struct CubeVertex { float pos[3]; float col[3]; };//24 bytes, same as in shader
+
 int main(int argc, char* argv[]){
     //runtime error thingie
     if(SDL_Init(SDL_INIT_VIDEO) < 0){
@@ -45,28 +84,236 @@ int main(int argc, char* argv[]){
     int pw = 0, ph = 0;
     SDL_Metal_GetDrawableSize(window, &pw, &ph);
     metalLayer->setDrawableSize(CGSizeMake(pw,ph));
+    //create the depth texture
+    MTL::TextureDescriptor* td = MTL::TextureDescriptor::texture2DDescriptor(MTL::PixelFormatDepth32Float, pw,ph, false);
+    td->setUsage(MTL::TextureUsageRenderTarget); //how texture is gonna be used,attached to a render pass
+    td->setStorageMode(MTL::StorageModePrivate);//storage pvt to gpu only, cpu cant do shit
+    MTL::Texture* depthTex = device->newTexture(td);//takes td and allocates gpu memory on device
     printf("pw = %d ph = %d \n", pw, ph);
-    
+
+    //load room
+    const std::string dir = TOFU_EXPORTS_DIR;//path from cmake
+    RoomCamera cam;
+    try {
+        cam = parseCamera(dir + "/101-A_camera.json");
+    } catch (const std::exception& ex) {
+        printf("camera load failed: %s\n", ex.what());
+        return -1;
+    }
+    printf("camera: %d x %d, fovY = %.2f deg, near %.2f far %.1f, position (%.2f, %.2f, %.2f)\n",
+           cam.width, cam.height, cam.fovYRad * 180.0f / 3.14159265f, cam.nearZ, cam.farZ,
+           cam.cameraToWorld.columns[3].x, cam.cameraToWorld.columns[3].y, cam.cameraToWorld.columns[3].z);
+
+    int iw = 0, ih = 0, ich = 0;
+    stbi_uc* pixels = stbi_load((dir + "/" + cam.colorFile).c_str(), &iw, &ih, &ich, 4);//force rgba
+    if (!pixels) { printf("png load failed: %s\n", stbi_failure_reason()); return -1; }
+    if (iw != cam.width || ih != cam.height) {
+        printf("png size %d x %d does not match camera json %d x %d\n", iw, ih, cam.width, cam.height);
+        return -1;
+    }
+    std::vector<float> depth;
+    try {
+        depth = loadDepth(dir + "/" + cam.depthFile, cam.width, cam.height);//checks file size too
+    } catch (const std::exception& ex) {
+        printf("depth load failed: %s\n", ex.what());
+        return -1;
+    }
+    //plain RGBA8Unorm so no srgb thingie, png bytes just pass thru
+    MTL::Texture* colorTex = makeUploadTexture(device, MTL::PixelFormatRGBA8Unorm, iw, ih, pixels, (size_t)iw * 4);
+    stbi_image_free(pixels);
+    MTL::Texture* depthImgTex = makeUploadTexture(device, MTL::PixelFormatR32Float, cam.width, cam.height,
+                                                  depth.data(), (size_t)cam.width * sizeof(float));
+
+    //self test, pixel -> world -> pixel should give same pixel
+    {
+        const int tp[3][2] = { {960, 540}, {300, 700}, {1500, 900} };
+        for (auto& p : tp) {
+            float dep = depth[(size_t)p[1] * cam.width + p[0]];
+            simd::float3 w = unprojectPixel(cam, (float)p[0], (float)p[1], dep);
+            simd::float2 q = projectToPixel(cam, w);
+            float e = std::hypot(q.x - p[0], q.y - p[1]);
+            printf("%s round trip px(%d,%d) depth %.3f m -> world (%.2f, %.2f, %.2f), error %.5f px\n",
+                   e < 0.01f ? "PASS" : "FAIL", p[0], p[1], dep, w.x, w.y, w.z, e);
+        }
+    }
+
     MTL::Function* vs = library->newFunction(
     NS::String::string("vs_main", NS::UTF8StringEncoding));
     MTL::Function* fs = library->newFunction(
     NS::String::string("fs_main", NS::UTF8StringEncoding));
 
     MTL::RenderPipelineDescriptor* pd = MTL::RenderPipelineDescriptor::alloc()->init();
+    MTL::DepthStencilDescriptor* dd = MTL::DepthStencilDescriptor::alloc()->init();
+    dd->setDepthCompareFunction(MTL::CompareFunctionGreater);
+    dd->setDepthWriteEnabled(true);
+    MTL::DepthStencilState* dss = device->newDepthStencilState(dd);
+    dd->release();
     pd->setVertexFunction(vs);
     pd->setFragmentFunction( fs );
     pd->colorAttachments()->object(0)->setPixelFormat(metalLayer->pixelFormat());
+    pd->setDepthAttachmentPixelFormat(MTL::PixelFormatDepth32Float);//tell pipeline about depth
+    pd->setRasterSampleCount(kMSAA);
     MTL::RenderPipelineState* pso = device->newRenderPipelineState(pd, &err);
     if(!pso){
         printf("%s",err->localizedDescription()->utf8String() );
         return -1;
     }
 
-    
+    //bg + cube setup
+    MTL::PixelFormat layerFmt = metalLayer->pixelFormat();
+    MTL::RenderPipelineState* bgPSO      = makePSO(device, library, "bg_vs",   "bg_prefill_fs", layerFmt);
+    MTL::RenderPipelineState* bgDepthPSO = makePSO(device, library, "bg_vs",   "bg_depth_fs", layerFmt);
+    MTL::RenderPipelineState* cubePSO    = makePSO(device, library, "cube_vs", "cube_fs",     layerFmt);
+    if (!bgPSO || !bgDepthPSO || !cubePSO) return -1;
+
+    //depth view ignores depth, always passes and never writes
+    MTL::DepthStencilDescriptor* ddBg = MTL::DepthStencilDescriptor::alloc()->init();
+    ddBg->setDepthCompareFunction(MTL::CompareFunctionAlways);
+    ddBg->setDepthWriteEnabled(false);
+    MTL::DepthStencilState* dssBg = device->newDepthStencilState(ddBg);
+    ddBg->release();
+    //prefill always passes but WRITES the rooms depth into the depth buffer
+    MTL::DepthStencilDescriptor* ddPre = MTL::DepthStencilDescriptor::alloc()->init();
+    ddPre->setDepthCompareFunction(MTL::CompareFunctionAlways);
+    ddPre->setDepthWriteEnabled(true);
+    MTL::DepthStencilState* dssPrefill = device->newDepthStencilState(ddPre);
+    ddPre->release();
+
+    CubeVertex cubeVerts[8] = {
+        {{-.5f,-.5f,-.5f},{1,0,0}}, {{ .5f,-.5f,-.5f},{0,1,0}},
+        {{ .5f, .5f,-.5f},{0,0,1}}, {{-.5f, .5f,-.5f},{1,1,0}},
+        {{-.5f,-.5f, .5f},{1,0,1}}, {{ .5f,-.5f, .5f},{0,1,1}},
+        {{ .5f, .5f, .5f},{1,1,1}}, {{-.5f, .5f, .5f},{.3f,.3f,.3f}} };
+    uint16_t cubeIdx[36] = { 0,2,1, 0,3,2,  4,5,6, 4,6,7,  0,4,7, 0,7,3,
+                             1,2,6, 1,6,5,  0,1,5, 0,5,4,  3,7,6, 3,6,2 };
+    MTL::Buffer* vbuf = device->newBuffer(cubeVerts, sizeof(cubeVerts), MTL::ResourceStorageModeShared);
+    MTL::Buffer* ibuf = device->newBuffer(cubeIdx, sizeof(cubeIdx), MTL::ResourceStorageModeShared);
+
+    //2 test cubes on the floor, if math is right they sit flat
+    int markerPx[2][2] = { {700, 900}, {1150, 900} };
+    simd::float4x4 markerM[2];
+    auto placeMarkers = [&]() {
+        for (int i = 0; i < 2; i++) {
+            float dep = depth[(size_t)markerPx[i][1] * cam.width + markerPx[i][0]];
+            simd::float3 w = unprojectPixel(cam, (float)markerPx[i][0], (float)markerPx[i][1], dep);
+            w.z += 0.15f;
+            markerM[i] = translate(w) * scale(simd::float3{0.3f, 0.3f, 0.3f});
+        }
+    };
+    placeMarkers();
+    //room cam uses image aspect not window aspect
+    const float imgAspect = (float)cam.width / (float)cam.height;
+    const simd::float4x4 P = perspectiveRevZ(cam.fovYRad, imgAspect, cam.nearZ, cam.farZ);
+    const simd::float4x4 V = cam.view;
+
+    //msaa targets, only used when kMSAA > 1
+    MTL::Texture* msaaColorTex = nullptr;
+    auto makeMsaaTargets = [&]() {
+        if (kMSAA <= 1) return;
+        if (msaaColorTex) msaaColorTex->release();
+        MTL::TextureDescriptor* c = MTL::TextureDescriptor::texture2DDescriptor(layerFmt, pw, ph, false);
+        c->setTextureType(MTL::TextureType2DMultisample);
+        c->setSampleCount(kMSAA);
+        c->setUsage(MTL::TextureUsageRenderTarget);
+        c->setStorageMode(MTL::StorageModePrivate);
+        msaaColorTex = device->newTexture(c);
+        depthTex->release();//the depth needs the same sample count
+        MTL::TextureDescriptor* dd2 = MTL::TextureDescriptor::texture2DDescriptor(MTL::PixelFormatDepth32Float, pw, ph, false);
+        dd2->setTextureType(MTL::TextureType2DMultisample);
+        dd2->setSampleCount(kMSAA);
+        dd2->setUsage(MTL::TextureUsageRenderTarget);
+        dd2->setStorageMode(MTL::StorageModePrivate);
+        depthTex = device->newTexture(dd2);
+    };
+    makeMsaaTargets();
+
+    //character: character.glb if u have it, otherwise the test pillar
+    CharacterAsset ch;
+    CharacterGPU chGpu;
+    bool haveChar = false;
+    {
+        const std::string assetDir = TOFU_ASSETS_DIR;
+        const char* tryNames[2] = { "character.glb", "test_skin.glb" };
+        for (const char* nm : tryNames) {
+            try {
+                ch = loadCharacter(assetDir + "/" + nm);
+                haveChar = true;
+                printf("character: %s, %zu verts, %zu joints, %zu submeshes, height %.2f m, weight violations %d, joint violations %d\n",
+                       nm, ch.vertices.size(), ch.skeleton.parent.size(), ch.subMeshes.size(), ch.maxY - ch.minY,
+                       ch.weightViolations, ch.jointViolations);
+                for (const Clip& c : ch.clips) printf("  clip \"%s\" %.2f s\n", c.name.c_str(), c.duration);
+                break;
+            } catch (const std::exception& ex) {
+                printf("%s: %s\n", nm, ex.what());
+            }
+        }
+        if (haveChar) haveChar = createCharacterGPU(chGpu, device, library, ch, layerFmt, kMSAA);
+    }
+    //skeleton sanity, rest pose should be identity (or the mesh node matrix)
+    std::vector<simd::float4x4> palette;
+    if (haveChar) {
+        evaluatePose(ch.skeleton, nullptr, 0, palette);
+        float worst = 0;
+        for (auto& J : palette) for (int c = 0; c < 4; c++) for (int r = 0; r < 4; r++)
+            worst = std::max(worst, std::fabs(J.columns[c][r] - palette[0].columns[c][r]));
+        printf("%s bind pose test, worst error %.2e\n", worst < 1e-3f ? "PASS" : "FAIL", worst);
+    }
+    const Clip* idleClip = haveChar ? findClip(ch, "idle") : nullptr;
+    const Clip* walkClip = haveChar ? findClip(ch, "walk") : nullptr;
+    if (haveChar && !idleClip && !ch.clips.empty()) idleClip = &ch.clips[0];
+    if (!walkClip) walkClip = idleClip;
+
+    //camera forward/right flattened onto the floor, so I/J/K/L move relative to the screen
+    auto flat = [](simd::float4 v) {
+        float l = std::sqrt(v.x * v.x + v.y * v.y);
+        return simd::float2{ v.x / l, v.y / l };
+    };
+    const simd::float2 camFwd = flat(simd::float4{ -cam.cameraToWorld.columns[2].x, -cam.cameraToWorld.columns[2].y, 0, 0 });
+    const simd::float2 camRight = flat(cam.cameraToWorld.columns[0]);
+    //start on the floor between the cubes
+    simd::float3 charPos;
+    {
+        int sx = 930, sy = 900;
+        charPos = unprojectPixel(cam, (float)sx, (float)sy, depth[(size_t)sy * cam.width + sx]);
+    }
+    float charYaw = std::atan2(-camFwd.x, camFwd.y);//facing the camera
+    float animTime = 0, timeScale = 1.0f;
+    int forcedClip = 0;//0 auto, 1 idle, 2 walk
+    bool bindPose = false;
+    MTL::CullMode cullMode = MTL::CullModeNone;//C toggles back face culling
+    float footBias = 0.03f;//metres, - and = change it
+    float charScale = 1.25f;//room is bigger than real life, comma and period change it
+    float charLight = 1.0f;//; and ' change it
+    int frameNo = 0;
+    Uint64 lastTick = SDL_GetPerformanceCounter();
+    bool showDepth = false;//key D
+    bool showMarkers = true;//key M
+    bool showTriangle = false;//key T
+
     bool running = true; //a flag that controls the loop
     SDL_Event event;//tracks whatever happened
     while(running){//each pass is one frame
         dispatch_semaphore_wait(frameSem, DISPATCH_TIME_FOREVER);
+        //time + character movement (I/K forward/back, J/L left/right, relative to the screen)
+        Uint64 nowTick = SDL_GetPerformanceCounter();
+        float dt = std::min((float)(nowTick - lastTick) / (float)SDL_GetPerformanceFrequency(), 0.1f);
+        lastTick = nowTick;
+        bool moving = false;
+        {
+            const Uint8* ks = SDL_GetKeyboardState(nullptr);
+            float fwdAmt = (float)(ks[SDL_SCANCODE_I] - ks[SDL_SCANCODE_K]);
+            float rightAmt = (float)(ks[SDL_SCANCODE_L] - ks[SDL_SCANCODE_J]);
+            simd::float2 mv = { camFwd.x * fwdAmt + camRight.x * rightAmt, camFwd.y * fwdAmt + camRight.y * rightAmt };
+            float ml = std::sqrt(mv.x * mv.x + mv.y * mv.y);
+            if (ml > 0.01f) {
+                mv.x /= ml; mv.y /= ml;
+                moving = true;
+                charPos.x += mv.x * 1.4f * charScale * dt;//1.4 m/s, scaled with him
+                charPos.y += mv.y * 1.4f * charScale * dt;
+                charYaw = std::atan2(mv.x, -mv.y);//gltf front ends up on -y, this turns it to mv
+                //rough floor bounds from the depth map
+            }
+        }
         //open the pool
         NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
         //ask the layer for next drawable
@@ -82,11 +329,77 @@ int main(int argc, char* argv[]){
             colorAttachment->setTexture(drawable->texture()); //draw into the drawable
             colorAttachment->setLoadAction(MTL::LoadActionClear);// fill it with color at start
             colorAttachment->setStoreAction(MTL::StoreActionStore); //keep the result at end
-            colorAttachment->setClearColor(MTL::ClearColor(red, green, blue, 1.0));
+            if (kMSAA > 1) {//draw into the msaa texture, resolve into the drawable
+                colorAttachment->setTexture(msaaColorTex);
+                colorAttachment->setResolveTexture(drawable->texture());
+                colorAttachment->setStoreAction(MTL::StoreActionMultisampleResolve);
+            }
+            //black bars instead of rainbow while room is on
+            colorAttachment->setClearColor(MTL::ClearColor(0.0, 0.0, 0.0, 1.0));
+            pass->depthAttachment()->setTexture(depthTex);
+            pass->depthAttachment()->setLoadAction(MTL::LoadActionClear);
+            pass->depthAttachment()->setClearDepth(0.0);
+            pass->depthAttachment()->setStoreAction(MTL::StoreActionDontCare);
             MTL::CommandBuffer* cb = queue->commandBuffer();
             MTL::RenderCommandEncoder* enc = cb->renderCommandEncoder(pass);
-            enc->setRenderPipelineState(pso);
+
+            //letterbox + bg + cubes
+            //biggest rect w/ image aspect that fits
+            double winAspect = (double)pw / (double)ph;
+            double vw, vh;
+            if (winAspect > imgAspect) { vh = ph; vw = ph * imgAspect; }
+            else                       { vw = pw; vh = pw / imgAspect; }
+            enc->setViewport(MTL::Viewport{ (pw - vw) * 0.5, (ph - vh) * 0.5, vw, vh, 0.0, 1.0 });
+
+            //bg, colour or depth view
+            //colour view also writes the rooms depth (prefill), depth view doesnt
+            enc->setRenderPipelineState(showDepth ? bgDepthPSO : bgPSO);
+            enc->setDepthStencilState(showDepth ? dssBg : dssPrefill);
+            struct { float nearZ, farZ, bias, pad; } pc = { cam.nearZ, cam.farZ, footBias, 0 };
+            enc->setFragmentBytes(&pc, sizeof(pc), 0);
+            enc->setFragmentTexture(colorTex, 0);
+            enc->setFragmentTexture(depthImgTex, 1);
             enc->drawPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(0), NS::UInteger(3));
+
+            //cubes
+            if (showMarkers) {
+                enc->setRenderPipelineState(cubePSO);
+                enc->setDepthStencilState(dss);
+                enc->setVertexBuffer(vbuf, 0, 0);
+                for (int i = 0; i < 2; i++) {
+                    simd::float4x4 mvp = P * V * markerM[i];
+                    enc->setVertexBytes(&mvp, sizeof(mvp), 1);
+                    enc->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(36),
+                                               MTL::IndexTypeUInt16, ibuf, NS::UInteger(0));
+                }
+            }
+            //character: palette from the animation, drawn with greater test against the prefilled depth
+            if (haveChar) {
+                const Clip* cur = bindPose ? nullptr
+                                : forcedClip == 1 ? idleClip
+                                : forcedClip == 2 ? walkClip
+                                : (moving ? walkClip : idleClip);
+                animTime += dt * timeScale;
+                evaluatePose(ch.skeleton, cur, animTime, palette);
+                int slot = frameNo % 3;
+                uploadPalette(chGpu, slot, palette);
+                CharFrame cf;
+                cf.viewProj = P * V;
+                simd::float4x4 sc = matrix_identity_float4x4;
+                sc.columns[0].x = sc.columns[1].y = sc.columns[2].z = charScale;
+                cf.model = translate(charPos) * rotateZ(charYaw) * sc * gltfToWorld();
+                cf.lightDir = simd::float4{ -0.3f, -0.4f, -0.85f, charLight };//w is brightness
+                enc->setDepthStencilState(dss);
+                drawCharacter(enc, chGpu, ch, cf, slot, cullMode);
+            }
+            frameNo++;
+
+      
+            if (showTriangle) {
+                enc->setRenderPipelineState(pso);
+                enc->setDepthStencilState(dss);
+                enc->drawPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(0), NS::UInteger(3));
+            }
             enc->endEncoding();
             cb->presentDrawable(drawable);
             cb->addCompletedHandler( [ frameSem ](MTL::CommandBuffer*){ dispatch_semaphore_signal(frameSem);} );
@@ -99,10 +412,51 @@ int main(int argc, char* argv[]){
         while(SDL_PollEvent(&event)){ //& passes the reference, checks whether anything happened since last time, returns true if yes
             if(event.type == SDL_QUIT) running = false;
             if(event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE) running = false;
+            //debug keys
+            if(event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_d){ showDepth = !showDepth; printf("depth view: %s\n", showDepth ? "on" : "off"); }
+            if(event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_m){ showMarkers = !showMarkers; printf("markers: %s\n", showMarkers ? "on" : "off"); }
+            if(event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_t){ showTriangle = !showTriangle; printf("triangle: %s\n", showTriangle ? "on" : "off"); }
+            //character keys
+            if(event.type == SDL_KEYDOWN){
+                SDL_Keycode k = event.key.keysym.sym;
+                if(k == SDLK_1){ forcedClip = 1; printf("clip: idle\n"); }
+                if(k == SDLK_2){ forcedClip = 2; printf("clip: walk\n"); }
+                if(k == SDLK_0){ forcedClip = 0; printf("clip: auto (walk when moving)\n"); }
+                if(k == SDLK_b){ bindPose = !bindPose; printf("bind pose: %s\n", bindPose ? "on" : "off"); }
+                if(k == SDLK_c){ cullMode = (cullMode == MTL::CullModeNone) ? MTL::CullModeBack : MTL::CullModeNone; printf("cull: %s\n", cullMode == MTL::CullModeNone ? "none" : "back"); }
+                if(k == SDLK_LEFTBRACKET){ timeScale = std::max(0.0f, timeScale - 0.25f); printf("time scale %.2f\n", timeScale); }
+                if(k == SDLK_RIGHTBRACKET){ timeScale += 0.25f; printf("time scale %.2f\n", timeScale); }
+                if(k == SDLK_MINUS){ footBias = std::max(0.0f, footBias - 0.01f); printf("foot bias %.2f m\n", footBias); }
+                if(k == SDLK_COMMA){ charScale = std::max(0.5f, charScale - 0.05f); printf("char scale %.2f\n", charScale); }
+                if(k == SDLK_PERIOD){ charScale += 0.05f; printf("char scale %.2f\n", charScale); }
+                if(k == SDLK_SEMICOLON){ charLight = std::max(0.1f, charLight - 0.1f); printf("char light %.1f\n", charLight); }
+                if(k == SDLK_QUOTE){ charLight += 0.1f; printf("char light %.1f\n", charLight); }
+                if(k == SDLK_EQUALS){ footBias += 0.01f; printf("foot bias %.2f m\n", footBias); }
+            }
+            if(event.type == SDL_KEYDOWN){
+                int dx = 0, dy = 0;
+                if(event.key.keysym.sym == SDLK_LEFT)  dx = -20;
+                if(event.key.keysym.sym == SDLK_RIGHT) dx =  20;
+                if(event.key.keysym.sym == SDLK_UP)    dy = -20;
+                if(event.key.keysym.sym == SDLK_DOWN)  dy =  20;
+                if(dx || dy){
+                    markerPx[0][0] = std::clamp(markerPx[0][0] + dx, 0, cam.width  - 1);
+                    markerPx[0][1] = std::clamp(markerPx[0][1] + dy, 0, cam.height - 1);
+                    placeMarkers();
+                    float dep = depth[(size_t)markerPx[0][1] * cam.width + markerPx[0][0]];
+                    printf("marker px(%d,%d) depth %.3f m\n", markerPx[0][0], markerPx[0][1], dep);
+                }
+            }
             if(event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED){
                 SDL_Metal_GetDrawableSize(window, &pw, &ph);
                 metalLayer->setDrawableSize(CGSizeMake(pw,ph));
                 printf("pw = %d ph = %d \n", pw, ph);
+                depthTex->release();
+                td = MTL::TextureDescriptor::texture2DDescriptor(MTL::PixelFormatDepth32Float, pw, ph, false);
+                td->setUsage(MTL::TextureUsageRenderTarget);
+                td->setStorageMode(MTL::StorageModePrivate);
+                depthTex = device->newTexture(td);
+                makeMsaaTargets();
             }
         }
 
@@ -113,6 +467,20 @@ int main(int argc, char* argv[]){
     dispatch_semaphore_signal(frameSem);
     dispatch_semaphore_signal(frameSem);
     dispatch_semaphore_signal(frameSem);
+    //releases
+    vbuf->release();
+    ibuf->release();
+    colorTex->release();
+    depthImgTex->release();
+    dssBg->release();
+    dssPrefill->release();
+    if (haveChar) releaseCharacterGPU(chGpu);
+    if (msaaColorTex) msaaColorTex->release();
+    bgPSO->release();
+    bgDepthPSO->release();
+    cubePSO->release();
+    dss->release();
+    depthTex->release();
     pd->release();
     vs->release();
     fs->release();

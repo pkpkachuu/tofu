@@ -1,5 +1,5 @@
 build/
-*.air
-*.metallib.DS_Store
+.DS_Store
 *.air
 *.metallib
+assets/character.glb
