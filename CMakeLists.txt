@@ -39,7 +39,9 @@ add_dependencies(tofu shaders)
 #math tests, no window no gpu
 add_executable(math_test tests/math_test.cpp)
 target_include_directories(math_test PRIVATE src)
-
+#collision test
+add_executable(game_test tests/game_test.cpp)
+target_include_directories(game_test PRIVATE src)
 #character tests (loader, skeleton, anim), also no window no gpu
 add_executable(char_test tests/char_test.cpp src/cgltf_impl.cpp src/stb_impl.cpp)
 target_include_directories(char_test PRIVATE src third_party tests/data)

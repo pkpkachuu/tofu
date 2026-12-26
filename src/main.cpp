@@ -17,9 +17,11 @@
 #include "stb_image.h"
 #include "character.hpp"
 #include "char_gpu.hpp"
+#include "game.hpp"
+#include "room101.hpp"
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
-constexpr int kMSAA = 1;//1 = off, 4 = msaa 4x (5b), everything below follows this
+constexpr int kMSAA = 1;
 
 //helpers
 static MTL::RenderPipelineState* makePSO(MTL::Device* dev, MTL::Library* lib,
@@ -201,6 +203,19 @@ int main(int argc, char* argv[]){
         }
     };
     placeMarkers();
+    //boxes as x0,y0,x1,y1, first draft, just for looking at them
+    const float boxes[5][4] = {
+        {2.65f, -1.50f, 4.50f, -0.60f},//bookshelf
+        {-0.70f, -1.45f, 0.80f, -0.20f},//side table
+        {-1.55f, 3.00f, 0.10f, 4.00f},//wheelchair
+        {-1.75f, 0.45f, 1.35f, 2.25f},//bed
+        {-1.80f, -1.55f, 4.40f, 4.00f} };//room edges
+    std::vector<simd::float4x4> boxCubes;
+    for (int b = 0; b < 5; b++)
+        for (int cx = 0; cx < 2; cx++) for (int cy = 0; cy < 2; cy++) {
+            simd::float3 p = { boxes[b][cx ? 2 : 0], boxes[b][cy ? 3 : 1], -0.86f + 0.3f };
+            boxCubes.push_back(translate(p) * scale(simd::float3{0.15f, 0.15f, 0.15f}));
+        }
     //room cam uses image aspect not window aspect
     const float imgAspect = (float)cam.width / (float)cam.height;
     const simd::float4x4 P = perspectiveRevZ(cam.fovYRad, imgAspect, cam.nearZ, cam.farZ);
@@ -227,7 +242,6 @@ int main(int argc, char* argv[]){
     };
     makeMsaaTargets();
 
-    //character: character.glb if u have it, otherwise the test pillar
     CharacterAsset ch;
     CharacterGPU chGpu;
     bool haveChar = false;
@@ -268,6 +282,7 @@ int main(int argc, char* argv[]){
         float l = std::sqrt(v.x * v.x + v.y * v.y);
         return simd::float2{ v.x / l, v.y / l };
     };
+    
     const simd::float2 camFwd = flat(simd::float4{ -cam.cameraToWorld.columns[2].x, -cam.cameraToWorld.columns[2].y, 0, 0 });
     const simd::float2 camRight = flat(cam.cameraToWorld.columns[0]);
     //start on the floor between the cubes
@@ -277,6 +292,9 @@ int main(int argc, char* argv[]){
         charPos = unprojectPixel(cam, (float)sx, (float)sy, depth[(size_t)sy * cam.width + sx]);
     }
     float charYaw = std::atan2(-camFwd.x, camFwd.y);//facing the camera
+    Player player{2.0f, 2.0f, charYaw - 1.5707963f};//free spot by the bed foot
+    World world = makeRoom101();
+    charPos.x = player.x; charPos.y = player.y;
     float animTime = 0, timeScale = 1.0f;
     int forcedClip = 0;//0 auto, 1 idle, 2 walk
     bool bindPose = false;
@@ -294,27 +312,20 @@ int main(int argc, char* argv[]){
     SDL_Event event;//tracks whatever happened
     while(running){//each pass is one frame
         dispatch_semaphore_wait(frameSem, DISPATCH_TIME_FOREVER);
-        //time + character movement (I/K forward/back, J/L left/right, relative to the screen)
         Uint64 nowTick = SDL_GetPerformanceCounter();
         float dt = std::min((float)(nowTick - lastTick) / (float)SDL_GetPerformanceFrequency(), 0.1f);
         lastTick = nowTick;
         bool moving = false;
-        {
+                {
             const Uint8* ks = SDL_GetKeyboardState(nullptr);
-            float fwdAmt = (float)(ks[SDL_SCANCODE_I] - ks[SDL_SCANCODE_K]);
-            float rightAmt = (float)(ks[SDL_SCANCODE_L] - ks[SDL_SCANCODE_J]);
-            simd::float2 mv = { camFwd.x * fwdAmt + camRight.x * rightAmt, camFwd.y * fwdAmt + camRight.y * rightAmt };
-            float ml = std::sqrt(mv.x * mv.x + mv.y * mv.y);
-            if (ml > 0.01f) {
-                mv.x /= ml; mv.y /= ml;
-                moving = true;
-                charPos.x += mv.x * 1.4f * charScale * dt;//1.4 m/s, scaled with him
-                charPos.y += mv.y * 1.4f * charScale * dt;
-                charYaw = std::atan2(mv.x, -mv.y);//gltf front ends up on -y, this turns it to mv
-                //rough floor bounds from the depth map
-            }
+            Input in{ (float)(ks[SDL_SCANCODE_J] - ks[SDL_SCANCODE_L]), (float)(ks[SDL_SCANCODE_I] - ks[SDL_SCANCODE_K]) };
+            updatePlayer(world, player, in, dt);
+            moving = in.move != 0;
+            charPos.x = player.x; charPos.y = player.y;
+            charYaw = player.yaw + 1.5707963f;//model front is -y, game forward is +x at yaw 0, hence .: a quarter turn
         }
         //open the pool
+
         NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
         //ask the layer for next drawable
         CA::MetalDrawable* drawable = metalLayer->nextDrawable();
@@ -368,6 +379,12 @@ int main(int argc, char* argv[]){
                 enc->setVertexBuffer(vbuf, 0, 0);
                 for (int i = 0; i < 2; i++) {
                     simd::float4x4 mvp = P * V * markerM[i];
+                    enc->setVertexBytes(&mvp, sizeof(mvp), 1);
+                    enc->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(36),
+                                               MTL::IndexTypeUInt16, ibuf, NS::UInteger(0));
+                }
+                for (size_t i = 0; i < boxCubes.size(); i++) {
+                    simd::float4x4 mvp = P * V * boxCubes[i];
                     enc->setVertexBytes(&mvp, sizeof(mvp), 1);
                     enc->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(36),
                                                MTL::IndexTypeUInt16, ibuf, NS::UInteger(0));
@@ -432,6 +449,7 @@ int main(int argc, char* argv[]){
                 if(k == SDLK_SEMICOLON){ charLight = std::max(0.1f, charLight - 0.1f); printf("char light %.1f\n", charLight); }
                 if(k == SDLK_QUOTE){ charLight += 0.1f; printf("char light %.1f\n", charLight); }
                 if(k == SDLK_EQUALS){ footBias += 0.01f; printf("foot bias %.2f m\n", footBias); }
+                if(k == SDLK_p){ printf(" Char X: %f,Char Y: %f \n", charPos.x, charPos.y); }
             }
             if(event.type == SDL_KEYDOWN){
                 int dx = 0, dy = 0;
