@@ -19,7 +19,8 @@ The following 3D models are used in this project:
 
 - **Gaming Desktop PC** by Yolala3D | Y3D ([Sketchfab](https://skfb.ly/or88C)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Gaming chair** by Vlad ([Sketchfab](https://skfb.ly/oE8u7)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
-- **Red Gaming Chair HighQuality** by kane_sk06 ([Sketchfab](https://skfb.ly/oJExV)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- **Red Gaming Chair HighQuality** by kane_sk06 ([Sketchfab](https://skfb.ly/oJExV)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), Modified by blurring logos.
+
 - **Office Desk** by bluecato ([Sketchfab](https://skfb.ly/69wTL)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Sci-Fi Office Desk** by NavyCalcro ([Sketchfab](https://skfb.ly/oEsEF)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Storage Cabinet Furniture** by rickmaolly ([Sketchfab](https://skfb.ly/oJovT)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
