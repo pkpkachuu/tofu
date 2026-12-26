@@ -10,5 +10,6 @@ The following 3D models are used in this project:
 - **Small Medical Table (FBX), 1K, 6MB** by Combinators ([Sketchfab](https://skfb.ly/pEDWF)),licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Door** by DJMaesen ([Sketchfab](https://skfb.ly/6UBDq)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Bookshelf** by n-malmberg ([Sketchfab](https://skfb.ly/oy7XJ)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- "Medical Props" (https://skfb.ly/pMVOz) by coa white is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 
 All Sketchfab assets are attributed to their respective creators and used under the Creative Commons Attribution 4.0 International License. CGTrader asset licensing is subject to the applicable license terms of the respective asset.
