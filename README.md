@@ -30,6 +30,7 @@ The following 3D models are used in this project:
 - **Brown Sneakers** by yanix ([Sketchfab](https://skfb.ly/6RoKv)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **PIZZA AND PIZZA BOX FREE** by AMMediaGames ([Sketchfab](https://skfb.ly/oUP8K)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - **Food Pack** by Evan ([Sketchfab](https://skfb.ly/oEvDS)), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- "Cel Shaded Soda Cans" (https://skfb.ly/6VQux) by bicho.salem is licensed under Creative Commons Attribution (http://creativecommons.org/licenses/by/4.0/).
 
 ### Photography / image assets
 
