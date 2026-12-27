@@ -10,3 +10,13 @@ inline World makeRoom101(){
     w.bounds = Box{-1.80f, -1.55f, 4.40f, 4.30f};
     return w;
 }
+inline World makeHall(){
+    World w;
+    w.bounds = Box{0.0f, 0.0f, 6.0f, 15.0f};//rough, replace with the depth grid later
+    return w;
+}
+inline World makeAdmin(){
+    World w;
+    w.bounds = Box{0.0f, 0.0f, 4.0f, 5.0f};
+    return w;
+}

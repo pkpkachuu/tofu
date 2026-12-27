@@ -19,6 +19,7 @@
 #include "char_gpu.hpp"
 #include "game.hpp"
 #include "room101.hpp"
+#include "walkgrid.hpp"
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
 constexpr int kMSAA = 1;
@@ -301,8 +302,8 @@ int main(int argc, char* argv[]){
         return simd::float2{ v.x / l, v.y / l };
     };
     
-    const simd::float2 camFwd = flat(simd::float4{ -cam.cameraToWorld.columns[2].x, -cam.cameraToWorld.columns[2].y, 0, 0 });
-    const simd::float2 camRight = flat(cam.cameraToWorld.columns[0]);
+    simd::float2 camFwd = flat(simd::float4{ -cam.cameraToWorld.columns[2].x, -cam.cameraToWorld.columns[2].y, 0, 0 });
+    simd::float2 camRight = flat(cam.cameraToWorld.columns[0]);
     //start on the floor between the cubes
     simd::float3 charPos;
     {
@@ -312,11 +313,16 @@ int main(int argc, char* argv[]){
     float charYaw = std::atan2(-camFwd.x, camFwd.y);//facing the camera
     Player player{2.0f, 2.0f, charYaw - 1.5707963f};//free spot by the bed foot
     World world = makeRoom101();
-    auto switchRoom = [&](const std::string& name, float sx, float sy, float floorZ) {
-        if (!loadRoom(name)) return;//keep old room if load fails
+    auto switchRoom = [&](const std::string& name, const World& w, float sx, float sy) {
+         if (!loadRoom(name)) return;//keep old room if load fails
         updateCamera();
+        camFwd = flat(simd::float4{ -cam.cameraToWorld.columns[2].x, -cam.cameraToWorld.columns[2].y, 0, 0 });
+        camRight = flat(cam.cameraToWorld.columns[0]);
+        world = w;
+        float fz = estimateFloorZ(cam, depth);
+        printf("floor z for %s: %.3f\n", name.c_str(), fz);
         player.x = sx; player.y = sy;
-        charPos = simd::float3{ sx, sy, floorZ };
+        charPos = simd::float3{ sx, sy, fz };
     };
     charPos.x = player.x; charPos.y = player.y;
     float animTime = 0, timeScale = 1.0f;
@@ -474,7 +480,9 @@ int main(int argc, char* argv[]){
                 if(k == SDLK_QUOTE){ charLight += 0.1f; printf("char light %.1f\n", charLight); }
                 if(k == SDLK_EQUALS){ footBias += 0.01f; printf("foot bias %.2f m\n", footBias); }
                 if(k == SDLK_p){ printf(" Char X: %f,Char Y: %f \n", charPos.x, charPos.y); }
-                if(k == SDLK_9){switchRoom("102_A", 3.0f, 1.0f, 0.0f);}
+                if(k == SDLK_9){ switchRoom("102_A", makeHall(), 3.0f, 1.0f); }
+                if(k == SDLK_8){ switchRoom("101-A", makeRoom101(), 2.0f, 2.0f); }
+                if(k == SDLK_7){ switchRoom("ADMIN-A", makeAdmin(), 2.0f, 1.0f); }
             }
             if(event.type == SDL_KEYDOWN){
                 int dx = 0, dy = 0;
