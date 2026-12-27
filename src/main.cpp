@@ -230,9 +230,14 @@ int main(int argc, char* argv[]){
             boxCubes.push_back(translate(p) * scale(simd::float3{0.15f, 0.15f, 0.15f}));
         }
     //room cam uses image aspect not window aspect
-    const float imgAspect = (float)cam.width / (float)cam.height;
-    const simd::float4x4 P = perspectiveRevZ(cam.fovYRad, imgAspect, cam.nearZ, cam.farZ);
-    const simd::float4x4 V = cam.view;
+    float imgAspect = (float)cam.width / (float)cam.height;
+    simd::float4x4 P = perspectiveRevZ(cam.fovYRad, imgAspect, cam.nearZ, cam.farZ);
+    simd::float4x4 V = cam.view;
+    auto updateCamera = [&]() {
+    imgAspect = (float)cam.width / (float)cam.height;
+    P = perspectiveRevZ(cam.fovYRad, imgAspect, cam.nearZ, cam.farZ);
+    V = cam.view;
+};
 
     //msaa targets, only used when kMSAA > 1
     MTL::Texture* msaaColorTex = nullptr;
@@ -307,6 +312,12 @@ int main(int argc, char* argv[]){
     float charYaw = std::atan2(-camFwd.x, camFwd.y);//facing the camera
     Player player{2.0f, 2.0f, charYaw - 1.5707963f};//free spot by the bed foot
     World world = makeRoom101();
+    auto switchRoom = [&](const std::string& name, float sx, float sy, float floorZ) {
+        if (!loadRoom(name)) return;//keep old room if load fails
+        updateCamera();
+        player.x = sx; player.y = sy;
+        charPos = simd::float3{ sx, sy, floorZ };
+    };
     charPos.x = player.x; charPos.y = player.y;
     float animTime = 0, timeScale = 1.0f;
     int forcedClip = 0;//0 auto, 1 idle, 2 walk
@@ -463,6 +474,7 @@ int main(int argc, char* argv[]){
                 if(k == SDLK_QUOTE){ charLight += 0.1f; printf("char light %.1f\n", charLight); }
                 if(k == SDLK_EQUALS){ footBias += 0.01f; printf("foot bias %.2f m\n", footBias); }
                 if(k == SDLK_p){ printf(" Char X: %f,Char Y: %f \n", charPos.x, charPos.y); }
+                if(k == SDLK_9){switchRoom("102_A", 3.0f, 1.0f, 0.0f);}
             }
             if(event.type == SDL_KEYDOWN){
                 int dx = 0, dy = 0;
