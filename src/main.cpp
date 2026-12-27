@@ -95,37 +95,50 @@ int main(int argc, char* argv[]){
 
     //load room
     const std::string dir = TOFU_EXPORTS_DIR;//path from cmake
+    ///lambda
+    // RoomCamera cam;
+   
     RoomCamera cam;
-    try {
-        cam = parseCamera(dir + "/101-A_camera.json");
-    } catch (const std::exception& ex) {
-        printf("camera load failed: %s\n", ex.what());
-        return -1;
-    }
-    printf("camera: %d x %d, fovY = %.2f deg, near %.2f far %.1f, position (%.2f, %.2f, %.2f)\n",
-           cam.width, cam.height, cam.fovYRad * 180.0f / 3.14159265f, cam.nearZ, cam.farZ,
-           cam.cameraToWorld.columns[3].x, cam.cameraToWorld.columns[3].y, cam.cameraToWorld.columns[3].z);
-
-    int iw = 0, ih = 0, ich = 0;
-    stbi_uc* pixels = stbi_load((dir + "/" + cam.colorFile).c_str(), &iw, &ih, &ich, 4);//force rgba
-    if (!pixels) { printf("png load failed: %s\n", stbi_failure_reason()); return -1; }
-    if (iw != cam.width || ih != cam.height) {
-        printf("png size %d x %d does not match camera json %d x %d\n", iw, ih, cam.width, cam.height);
-        return -1;
-    }
     std::vector<float> depth;
-    try {
-        depth = loadDepth(dir + "/" + cam.depthFile, cam.width, cam.height);//checks file size too
-    } catch (const std::exception& ex) {
-        printf("depth load failed: %s\n", ex.what());
-        return -1;
-    }
-    //plain RGBA8Unorm so no srgb thingie, png bytes just pass thru
-    MTL::Texture* colorTex = makeUploadTexture(device, MTL::PixelFormatRGBA8Unorm, iw, ih, pixels, (size_t)iw * 4);
-    stbi_image_free(pixels);
-    MTL::Texture* depthImgTex = makeUploadTexture(device, MTL::PixelFormatR32Float, cam.width, cam.height,
-                                                  depth.data(), (size_t)cam.width * sizeof(float));
+    MTL::Texture* colorTex = nullptr;
+    MTL::Texture* depthImgTex = nullptr;
+    auto loadRoom = [&](const std::string& name) -> bool {
+        //free the old room first, both are nullptr the first time
+        if (colorTex) { colorTex->release(); colorTex = nullptr; }
+        if (depthImgTex) { depthImgTex->release(); depthImgTex = nullptr; }
+        try {
+            cam = parseCamera(dir + "/" + name + "_camera.json");
+        } catch (const std::exception& ex) {
+            printf("camera load failed: %s\n", ex.what());
+            return false;
+        }
+        printf("camera: %d x %d, fovY = %.2f deg, near %.2f far %.1f, position (%.2f, %.2f, %.2f)\n",
+               cam.width, cam.height, cam.fovYRad * 180.0f / 3.14159265f, cam.nearZ, cam.farZ,
+               cam.cameraToWorld.columns[3].x, cam.cameraToWorld.columns[3].y, cam.cameraToWorld.columns[3].z);
 
+        int iw = 0, ih = 0, ich = 0;
+        stbi_uc* pixels = stbi_load((dir + "/" + cam.colorFile).c_str(), &iw, &ih, &ich, 4);//force rgba
+        if (!pixels) { printf("png load failed: %s\n", stbi_failure_reason()); return false; }
+        if (iw != cam.width || ih != cam.height) {
+            printf("png size %d x %d does not match camera json %d x %d\n", iw, ih, cam.width, cam.height);
+            stbi_image_free(pixels);//dont leak it on the error path
+            return false;
+        }
+        try {
+            depth = loadDepth(dir + "/" + cam.depthFile, cam.width, cam.height);//checks file size too
+        } catch (const std::exception& ex) {
+            printf("depth load failed: %s\n", ex.what());
+            stbi_image_free(pixels);
+            return false;
+        }
+        //plain RGBA8Unorm so no srgb thingie, png bytes just pass thru
+        colorTex = makeUploadTexture(device, MTL::PixelFormatRGBA8Unorm, iw, ih, pixels, (size_t)iw * 4);
+        stbi_image_free(pixels);
+        depthImgTex = makeUploadTexture(device, MTL::PixelFormatR32Float, cam.width, cam.height,
+                                        depth.data(), (size_t)cam.width * sizeof(float));
+        return true;
+    };//lambda end
+    if (!loadRoom("101-A")) return -1;
     //self test, pixel -> world -> pixel should give same pixel
     {
         const int tp[3][2] = { {960, 540}, {300, 700}, {1500, 900} };
