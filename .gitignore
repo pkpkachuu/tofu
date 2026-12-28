@@ -3,3 +3,11 @@ build/
 *.air
 *.metallib
 assets/character.glb
+*.bak
+*.bak2
+*.bak3
+*.bak4
+*.old
+*.old2
+*.old3
+*.old4

@@ -12,10 +12,11 @@ add_executable(tofu src/main.cpp src/metal_impl.cpp src/stb_impl.cpp src/cgltf_i
 
 target_include_directories(tofu PRIVATE third_party/metal-cpp third_party src)
 
-#exe reads the blender exports and the glb straight from the repo for now
+#exe reads the blender exports and the glb straight from the repo.
 target_compile_definitions(tofu PRIVATE
     TOFU_EXPORTS_DIR="${CMAKE_SOURCE_DIR}/exports"
-    TOFU_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets")
+    TOFU_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
+    TOFU_MAPS_DIR="${CMAKE_SOURCE_DIR}/maps")
 
 target_link_libraries(tofu PRIVATE
     SDL2::SDL2
@@ -36,13 +37,13 @@ add_custom_command(
 add_custom_target(shaders DEPENDS ${CMAKE_BINARY_DIR}/shaders.metallib)
 add_dependencies(tofu shaders)
 
-#math tests, no window no gpu
+#math tests
 add_executable(math_test tests/math_test.cpp)
 target_include_directories(math_test PRIVATE src)
 #collision test
 add_executable(game_test tests/game_test.cpp)
 target_include_directories(game_test PRIVATE src)
-#character tests (loader, skeleton, anim), also no window no gpu
+#character tests
 add_executable(char_test tests/char_test.cpp src/cgltf_impl.cpp src/stb_impl.cpp)
 target_include_directories(char_test PRIVATE src third_party tests/data)
 target_compile_definitions(char_test PRIVATE TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")

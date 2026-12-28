@@ -33,7 +33,7 @@ vertex CubeOut cube_vs(uint vid [[vertex_id]],
     return o;
 }
 
-//no discard hack anymore, the prefilled depth does the occlusion
+//prefilled depth does the occlusion
 fragment float4 cube_fs(CubeOut in [[stage_in]]) {
     return float4(in.color, 1.0);
 }
@@ -65,7 +65,7 @@ fragment float4 bg_depth_fs(BgOut in [[stage_in]],
     return float4(float3(1.0 - g), 1.0);
 }
 
-//prefill: colour AND depth, same formula as perspectiveRevZ so the depth test just works
+//prefill
 struct PrefillConsts { float nearZ; float farZ; float bias; float pad; };
 struct PrefillOut {
     float4 color [[color(0)]];
@@ -81,7 +81,7 @@ fragment PrefillOut bg_prefill_fs(BgOut in [[stage_in]],
     uint2 px = min(uint2(in.uv * float2(sz)), sz - 1);//point sampled, never lerp depth
     float raw = roomDepth.read(px).r;
     float d = raw + c.bias;//bias in metres, pushes the room back a bit so feet dont z fight
-    bool valid = (raw > 0.0) && (d < c.farZ);//void / inf / nan fail this
+    bool valid = (raw > 0.0) && (d < c.farZ);//void/inf/nan fail this
     PrefillOut o;
     o.color = float4(color.sample(s, in.uv).rgb, 1.0);
     o.depth = valid ? c.nearZ * (c.farZ - d) / (d * (c.farZ - c.nearZ)) : 0.0;//0 = infinitely far in reverse z

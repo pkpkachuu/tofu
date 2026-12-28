@@ -20,6 +20,7 @@
 #include "game.hpp"
 #include "room101.hpp"
 #include "walkgrid.hpp"
+
 constexpr int SCREEN_WIDTH = 1920;
 constexpr int SCREEN_HEIGHT = 1080;
 constexpr int kMSAA = 1;
@@ -140,7 +141,12 @@ int main(int argc, char* argv[]){
         return true;
     };//lambda end
     if (!loadRoom("101-A")) return -1;
-    //self test, pixel -> world -> pixel should give same pixel
+    // {
+    //     float fz0 = estimateFloorZ(cam, depth);
+    //     Grid g = buildGrid(cam, depth, fz0, Box{-1.0f, -1.0f, 6.0f, 5.0f});
+    //     writeMap("101.png", g, classify(g));
+    //     printf("wrote 101.png, %d x %d cells\n", g.w, g.h);
+    // }
     {
         const int tp[3][2] = { {960, 540}, {300, 700}, {1500, 900} };
         for (auto& p : tp) {
@@ -311,10 +317,26 @@ int main(int argc, char* argv[]){
         charPos = unprojectPixel(cam, (float)sx, (float)sy, depth[(size_t)sy * cam.width + sx]);
     }
     float charYaw = std::atan2(-camFwd.x, camFwd.y);//facing the camera
-    Player player{2.0f, 2.0f, charYaw - 1.5707963f};//free spot by the bed foot
-    World world = makeRoom101();
+    Player player{2.2f, 3.3f, charYaw - 1.5707963f};//free spot by the bed foot
+    auto mapWorld = [&](const char* file, float x0, float y0) {
+        World w;
+        w.map = loadMap(std::string(TOFU_MAPS_DIR) + "/" + file, x0, y0);
+        return w;
+    };
+    World world = mapWorld("101.png", -1.0f, -1.0f);
+    std::string curRoom = "101-A";
+    struct Door { const char* from; float x0, y0, x1, y1; const char* toRoom; const char* toMap; float sx, sy; int need; };
+    const Door doors[] = {
+        {"101",   2.2f,  3.5f, 3.4f,  3.95f, "102_A",   "hall.png",  0.9f, 2.7f,  0},//101 -> hall
+        {"hall",  0.2f,  2.1f, 0.65f, 3.0f,  "101-A",   "101.png",   2.8f, 3.2f,  0},//hall -> 101
+        {"hall",  3.05f, 11.7f, 3.5f, 12.8f, "ADMIN-A", "admin.png", 0.9f, 3.1f,  1},//hall -> admin, needs the basic card
+        {"admin", 0.1f,  2.6f, 0.6f,  3.6f,  "102_B",   "hall.png",  2.9f, 12.2f, 0},//admin -> hall
+        {"hall",  1.2f,  13.4f, 2.4f, 13.95f, "",       "",          0.0f, 0.0f,  0},//exit, ending goes here later
+    };
+    int cardLevel = 1;//doctor gives 1, the pc makes it 2. set 0 to test the lock
     auto switchRoom = [&](const std::string& name, const World& w, float sx, float sy) {
-         if (!loadRoom(name)) return;//keep old room if load fails
+        if (!loadRoom(name)) return;//keep old room if load fails
+        curRoom = name;
         updateCamera();
         camFwd = flat(simd::float4{ -cam.cameraToWorld.columns[2].x, -cam.cameraToWorld.columns[2].y, 0, 0 });
         camRight = flat(cam.cameraToWorld.columns[0]);
@@ -330,7 +352,7 @@ int main(int argc, char* argv[]){
     bool bindPose = false;
     MTL::CullMode cullMode = MTL::CullModeNone;//C toggles back face culling
     float footBias = 0.03f;//metres, - and = change it
-    float charScale = 1.25f;//room is bigger than real life, comma and period change it
+    float charScale = 1.10f;//room is bigger than real life, comma and period change it
     float charLight = 1.0f;//; and ' change it
     int frameNo = 0;
     Uint64 lastTick = SDL_GetPerformanceCounter();
@@ -340,6 +362,16 @@ int main(int argc, char* argv[]){
 
     bool running = true; //a flag that controls the loop
     SDL_Event event;//tracks whatever happened
+    {
+    int walk = 0;
+    for (uint8_t c : world.map.wall) walk += (c == 0);
+    printf("map %d x %d, walkable cells %d\n", world.map.w, world.map.h, walk);
+    float px = player.x, py = player.y;
+    printf("at spawn: here %d, +x %d, -x %d, +y %d, -y %d (r=0.05)\n",
+           (int)blocked(world, px, py, 0.05f),
+           (int)blocked(world, px + 0.2f, py, 0.05f), (int)blocked(world, px - 0.2f, py, 0.05f),
+           (int)blocked(world, px, py + 0.2f, 0.05f), (int)blocked(world, px, py - 0.2f, 0.05f));
+}
     while(running){//each pass is one frame
         dispatch_semaphore_wait(frameSem, DISPATCH_TIME_FOREVER);
         Uint64 nowTick = SDL_GetPerformanceCounter();
@@ -350,6 +382,33 @@ int main(int argc, char* argv[]){
             const Uint8* ks = SDL_GetKeyboardState(nullptr);
             Input in{ (float)(ks[SDL_SCANCODE_J] - ks[SDL_SCANCODE_L]), (float)(ks[SDL_SCANCODE_I] - ks[SDL_SCANCODE_K]) };
             updatePlayer(world, player, in, dt);
+            //hall camera cut, far camera takes over past y 7.6 or inside reception, near camera again below y 7.3
+            if (curRoom == "102_A" && (player.y >= 7.6f || player.x >= 3.5f))
+                switchRoom("102_B", mapWorld("hall.png", -1.0f, -1.0f), player.x, player.y);
+            else if (curRoom == "102_B" && player.y < 7.3f && player.x < 3.5f)
+                switchRoom("102_A", mapWorld("hall.png", -1.0f, -1.0f), player.x, player.y);
+            {
+                static bool wasInDoor = false;
+                bool inDoor = false;
+                const std::string grp = curRoom == "101-A" ? "101" : (curRoom == "ADMIN-A" ? "admin" : "hall");
+                for (const Door& d : doors) {
+                    if (grp != d.from) continue;
+                    if (player.x < d.x0 || player.x > d.x1 || player.y < d.y0 || player.y > d.y1) continue;
+                    inDoor = true;
+                    if (std::string(d.toRoom).empty()) {//exit
+                        if (!wasInDoor) printf("exit door\n");
+                        break;
+                    }
+                    if (cardLevel < d.need) {
+                        if (!wasInDoor) printf("locked, needs card level %d\n", d.need);
+                        break;
+                    }
+                    switchRoom(d.toRoom, mapWorld(d.toMap, -1.0f, -1.0f), d.sx, d.sy);
+                    inDoor = false;
+                    break;
+                }
+                wasInDoor = inDoor;
+            }
             moving = in.move != 0;
             charPos.x = player.x; charPos.y = player.y;
             charYaw = player.yaw + 1.5707963f;//model front is -y, game forward is +x at yaw 0, hence .: a quarter turn
@@ -480,9 +539,10 @@ int main(int argc, char* argv[]){
                 if(k == SDLK_QUOTE){ charLight += 0.1f; printf("char light %.1f\n", charLight); }
                 if(k == SDLK_EQUALS){ footBias += 0.01f; printf("foot bias %.2f m\n", footBias); }
                 if(k == SDLK_p){ printf(" Char X: %f,Char Y: %f \n", charPos.x, charPos.y); }
-                if(k == SDLK_9){ switchRoom("102_A", makeHall(), 3.0f, 1.0f); }
-                if(k == SDLK_8){ switchRoom("101-A", makeRoom101(), 2.0f, 2.0f); }
-                if(k == SDLK_7){ switchRoom("ADMIN-A", makeAdmin(), 2.0f, 1.0f); }
+                if(k == SDLK_9){ switchRoom("102_A", mapWorld("hall.png", -1.0f, -1.0f), 2.0f, 3.0f); }
+                if(k == SDLK_8){ switchRoom("101-A", mapWorld("101.png", -1.0f, -1.0f), 2.2f, 3.3f); }
+                if(k == SDLK_7){ switchRoom("ADMIN-A", mapWorld("admin.png", -1.0f, -1.0f), 1.5f, 2.8f); }
+                if(k == SDLK_6){ switchRoom("102_B", mapWorld("hall.png", -1.0f, -1.0f), 1.5f, 8.0f); }//far end of the hall
             }
             if(event.type == SDL_KEYDOWN){
                 int dx = 0, dy = 0;

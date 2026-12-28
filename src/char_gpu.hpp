@@ -70,12 +70,12 @@ inline bool createCharacterGPU(CharacterGPU& g, MTL::Device* dev, MTL::Library* 
     return true;
 }
 
-//write this frames palette into its slot (slot = frame number % 3)
+//write this frames palette into its slot
 inline void uploadPalette(CharacterGPU& g, int slot, const std::vector<simd::float4x4>& pal) {
     std::memcpy(g.palette[slot]->contents(), pal.data(), pal.size() * sizeof(simd::float4x4));
 }
 
-//caller sets the depth state first (greater + write), and the viewport
+//caller sets the depth state first, and the viewport
 inline void drawCharacter(MTL::RenderCommandEncoder* enc, const CharacterGPU& g, const CharacterAsset& a,
                           const CharFrame& f, int slot, MTL::CullMode cull) {
     enc->setRenderPipelineState(g.pso);
@@ -90,7 +90,7 @@ inline void drawCharacter(MTL::RenderCommandEncoder* enc, const CharacterGPU& g,
         enc->drawIndexedPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(sm.indexCount), MTL::IndexTypeUInt32,
                                    g.ibuf, NS::UInteger(sm.indexStart) * sizeof(uint32_t));
     }
-    enc->setCullMode(MTL::CullModeNone);//put it back so the cubes dont care
+    enc->setCullMode(MTL::CullModeNone);//put it back so the cubes dont care (XX)
     enc->setFrontFacingWinding(MTL::WindingClockwise);
 }
 
