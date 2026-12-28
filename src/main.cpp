@@ -12,6 +12,7 @@
 #include <vector>
 #include <cstdint>
 #include <algorithm>
+#include <filesystem>
 #include "core/math.hpp"
 #include "room.hpp"
 #include "stb_image.h"
@@ -325,6 +326,25 @@ int main(int argc, char* argv[]){
     };
     World world = mapWorld("101.png", -1.0f, -1.0f);
     std::string curRoom = "101-A";
+    struct HallCam { const char* name; RoomCamera cam; };
+    std::vector<HallCam> hallCams;
+    for (const char* n : { "102_A", "102_B", "102_C" })
+        if (std::filesystem::exists(dir + "/" + n + "_camera.json")) hallCams.push_back({ n, parseCamera(dir + "/" + n + "_camera.json") });
+    auto camScore = [](const RoomCamera& c, float x, float y, float fz, float hgt, float& pxH) {
+        float f = (c.height * 0.5f) / std::tan(c.fovYRad * 0.5f);
+        float best = 1e9f, py0 = 0, py1 = 0;
+        for (int k = 0; k < 2; k++) {
+            float z = k ? fz + hgt : fz;
+            auto row = [&](int r) { return c.view.columns[0][r] * x + c.view.columns[1][r] * y + c.view.columns[2][r] * z + c.view.columns[3][r]; };
+            float d = -row(2);
+            if (d <= 0.3f) return -1e9f;
+            float px = f * row(0) / d + c.width * 0.5f, py = -f * row(1) / d + c.height * 0.5f;
+            best = std::min(best, std::min(std::min(px, c.width - px), std::min(py, c.height - py + (k ? 0.0f : 150.0f))));
+            (k ? py1 : py0) = py;
+        }
+        pxH = py0 - py1;
+        return best;
+    };
     struct Door { const char* from; float x0, y0, x1, y1; const char* toRoom; const char* toMap; float sx, sy; int need; };
     const Door doors[] = {
         {"101",   2.2f,  3.5f, 3.4f,  3.95f, "102_A",   "hall.png",  0.9f, 2.7f,  0},//101 -> hall
@@ -334,6 +354,24 @@ int main(int argc, char* argv[]){
         {"hall",  1.2f,  13.4f, 2.4f, 13.95f, "",       "",          0.0f, 0.0f,  0},//exit, ending goes here later
     };
     int cardLevel = 1;//doctor gives 1, the pc makes it 2. set 0 to test the lock
+    //F at a door plays its animation, then switches room
+    const std::string doorsRoot = TOFU_DOORS_DIR;
+    const char* doorAnim[] = { "ward", "ward", "admin", "office", "exit" };
+    std::string doorDir;
+    const float doorFps = 12.0f;
+    int nearDoor = -1;
+    int doorPending = -1;
+    float doorTime = 0;
+    int doorFrame = -1;
+    int doorFrames = 0;
+    MTL::Texture* doorTex = nullptr;
+    const uint8_t blackPx[4] = { 0, 0, 0, 255 };
+    MTL::Texture* blackTex = makeUploadTexture(device, MTL::PixelFormatRGBA8Unorm, 1, 1, blackPx, 4);
+    auto doorFile = [&](int n) {
+        char b[16]; snprintf(b, sizeof b, "%04d", n);
+        std::string base = doorDir + "/" + b;
+        return std::filesystem::exists(base + ".jpg") ? base + ".jpg" : base + ".png";
+    };
     auto switchRoom = [&](const std::string& name, const World& w, float sx, float sy) {
         if (!loadRoom(name)) return;//keep old room if load fails
         curRoom = name;
@@ -377,20 +415,53 @@ int main(int argc, char* argv[]){
         Uint64 nowTick = SDL_GetPerformanceCounter();
         float dt = std::min((float)(nowTick - lastTick) / (float)SDL_GetPerformanceFrequency(), 0.1f);
         lastTick = nowTick;
+        if (doorPending >= 0) {
+            doorTime += dt;
+            const Door& dd = doors[doorPending];
+            float animLen = doorFrames > 0 ? doorFrames / doorFps : 0.5f;
+            int fi = doorFrames > 0 ? std::min((int)(doorTime * doorFps), doorFrames - 1) : -1;
+            if (fi >= 0 && fi != doorFrame) {
+                int iw = 0, ih = 0, ich = 0;
+                stbi_uc* fpx = stbi_load(doorFile(fi + 1).c_str(), &iw, &ih, &ich, 4);
+                if (fpx) {
+                    if (doorTex) doorTex->release();
+                    doorTex = makeUploadTexture(device, MTL::PixelFormatRGBA8Unorm, iw, ih, fpx, (size_t)iw * 4);
+                    stbi_image_free(fpx);
+                }
+                doorFrame = fi;
+            }
+            if (doorTime >= animLen) {
+                doorPending = -1;
+                if (doorTex) { doorTex->release(); doorTex = nullptr; }
+                switchRoom(dd.toRoom, mapWorld(dd.toMap, -1.0f, -1.0f), dd.sx, dd.sy);
+                nearDoor = -1;
+            }
+        }
         bool moving = false;
                 {
             const Uint8* ks = SDL_GetKeyboardState(nullptr);
             Input in{ (float)(ks[SDL_SCANCODE_J] - ks[SDL_SCANCODE_L]), (float)(ks[SDL_SCANCODE_I] - ks[SDL_SCANCODE_K]) };
-            updatePlayer(world, player, in, dt);
-            //hall camera cut, far camera takes over past y 7.6 or inside reception, near camera again below y 7.3
-            if (curRoom == "102_A" && (player.y >= 7.6f || player.x >= 3.5f))
-                switchRoom("102_B", mapWorld("hall.png", -1.0f, -1.0f), player.x, player.y);
-            else if (curRoom == "102_B" && player.y < 7.3f && player.x < 3.5f)
-                switchRoom("102_A", mapWorld("hall.png", -1.0f, -1.0f), player.x, player.y);
+            if (doorPending < 0) updatePlayer(world, player, in, dt);
+            //hall cameras, leave one when he gets near the frame edge, take a bigger one that sees him well
+            int hc = -1;
+            for (int i = 0; i < (int)hallCams.size(); i++) if (curRoom == hallCams[i].name) hc = i;
+            if (hc >= 0) {
+                float hgt = 2.0f * charScale, curH = 0;
+                float curS = camScore(hallCams[hc].cam, player.x, player.y, charPos.z, hgt, curH);
+                int pick = -1; float pickH = 0;
+                for (int i = 0; i < (int)hallCams.size(); i++) {
+                    if (i == hc) continue;
+                    float h = 0, sc = camScore(hallCams[i].cam, player.x, player.y, charPos.z, hgt, h);
+                    bool want = curS < 30.0f ? sc >= 30.0f : (sc >= 100.0f && h > curH * 1.3f);
+                    if (want && h > pickH) { pick = i; pickH = h; }
+                }
+                if (pick >= 0) switchRoom(hallCams[pick].name, mapWorld("hall.png", -1.0f, -1.0f), player.x, player.y);
+            }
             {
                 static bool wasInDoor = false;
                 bool inDoor = false;
                 const std::string grp = curRoom == "101-A" ? "101" : (curRoom == "ADMIN-A" ? "admin" : "hall");
+                nearDoor = -1;
                 for (const Door& d : doors) {
                     if (grp != d.from) continue;
                     if (player.x < d.x0 || player.x > d.x1 || player.y < d.y0 || player.y > d.y1) continue;
@@ -403,13 +474,17 @@ int main(int argc, char* argv[]){
                         if (!wasInDoor) printf("locked, needs card level %d\n", d.need);
                         break;
                     }
-                    switchRoom(d.toRoom, mapWorld(d.toMap, -1.0f, -1.0f), d.sx, d.sy);
-                    inDoor = false;
+                    nearDoor = (int)(&d - doors);
                     break;
                 }
                 wasInDoor = inDoor;
+                static int lastNear = -2;
+                if (nearDoor != lastNear) {
+                    SDL_SetWindowTitle(window, nearDoor >= 0 ? "Tofu    [F] open door" : "Tofu");
+                    lastNear = nearDoor;
+                }
             }
-            moving = in.move != 0;
+            moving = in.move != 0 && doorPending < 0;
             charPos.x = player.x; charPos.y = player.y;
             charYaw = player.yaw + 1.5707963f;//model front is -y, game forward is +x at yaw 0, hence .: a quarter turn
         }
@@ -457,12 +532,12 @@ int main(int argc, char* argv[]){
             enc->setDepthStencilState(showDepth ? dssBg : dssPrefill);
             struct { float nearZ, farZ, bias, pad; } pc = { cam.nearZ, cam.farZ, footBias, 0 };
             enc->setFragmentBytes(&pc, sizeof(pc), 0);
-            enc->setFragmentTexture(colorTex, 0);
+            enc->setFragmentTexture(doorPending >= 0 ? (doorTex ? doorTex : blackTex) : colorTex, 0);
             enc->setFragmentTexture(depthImgTex, 1);
             enc->drawPrimitives(MTL::PrimitiveTypeTriangle, NS::UInteger(0), NS::UInteger(3));
 
             //cubes
-            if (showMarkers) {
+            if (showMarkers && doorPending < 0) {
                 enc->setRenderPipelineState(cubePSO);
                 enc->setDepthStencilState(dss);
                 enc->setVertexBuffer(vbuf, 0, 0);
@@ -480,7 +555,7 @@ int main(int argc, char* argv[]){
                 }
             }
             //character: palette from the animation, drawn with greater test against the prefilled depth
-            if (haveChar) {
+            if (haveChar && doorPending < 0) {
                 const Clip* cur = bindPose ? nullptr
                                 : forcedClip == 1 ? idleClip
                                 : forcedClip == 2 ? walkClip
@@ -525,6 +600,19 @@ int main(int argc, char* argv[]){
             //character keys
             if(event.type == SDL_KEYDOWN){
                 SDL_Keycode k = event.key.keysym.sym;
+                if(k == SDLK_f && nearDoor >= 0 && doorPending < 0){
+                    const Door& fd = doors[nearDoor];
+                    if (!std::filesystem::exists(dir + "/" + fd.toRoom + "_camera.json")) {
+                        printf("%s isnt built yet\n", fd.toRoom);
+                    } else {
+                        doorDir = doorsRoot + "/" + doorAnim[nearDoor];
+                        doorFrames = 0;
+                        while (std::filesystem::exists(doorFile(doorFrames + 1))) doorFrames++;
+                        printf("door animation: %d frames\n", doorFrames);
+                        doorPending = nearDoor; doorTime = 0; doorFrame = -1;
+                        SDL_SetWindowTitle(window, "Tofu");
+                    }
+                }
                 if(k == SDLK_1){ forcedClip = 1; printf("clip: idle\n"); }
                 if(k == SDLK_2){ forcedClip = 2; printf("clip: walk\n"); }
                 if(k == SDLK_0){ forcedClip = 0; printf("clip: auto (walk when moving)\n"); }
@@ -583,6 +671,8 @@ int main(int argc, char* argv[]){
     ibuf->release();
     colorTex->release();
     depthImgTex->release();
+    if (doorTex) doorTex->release();
+    blackTex->release();
     dssBg->release();
     dssPrefill->release();
     if (haveChar) releaseCharacterGPU(chGpu);

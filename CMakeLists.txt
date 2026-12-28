@@ -16,7 +16,8 @@ target_include_directories(tofu PRIVATE third_party/metal-cpp third_party src)
 target_compile_definitions(tofu PRIVATE
     TOFU_EXPORTS_DIR="${CMAKE_SOURCE_DIR}/exports"
     TOFU_ASSETS_DIR="${CMAKE_SOURCE_DIR}/assets"
-    TOFU_MAPS_DIR="${CMAKE_SOURCE_DIR}/maps")
+    TOFU_MAPS_DIR="${CMAKE_SOURCE_DIR}/maps"
+    TOFU_DOORS_DIR="${CMAKE_SOURCE_DIR}/doors")
 
 target_link_libraries(tofu PRIVATE
     SDL2::SDL2
