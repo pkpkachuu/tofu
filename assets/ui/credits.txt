@@ -1,0 +1,86 @@
+#CAMISADO
+
+A game by
+*Pahulpreet Kaur (@pkpkachuu)
+
+#CAST
+Dr. Chad Summers|ElevenLabs
+The Cop|ElevenLabs
+Dolores|pkpkachuu
+Every other zombie|pkpkachuu
+The thing in the fire bay|LaurenPonder
+|urupin
+|kd_jack
+The computer|Kokoro
+
+#ZOMBIE DANCE CREW
+Breakdance|The IT Admin
+Brooklyn uprock|The Police Officer
+Uprock|The Man in the Suit
+Shuffling|Dolores
+|The thing in the fire bay
+Dance teacher|Mixamo
+
+#CHARACTERS AND ANIMATION
+Mixamo (Adobe)
+
+#HOSPITAL MODELS
+(Sketchfab)
+Hospital Bed|Ansh_Singla|CC BY 4.0
+Surgical Instrument|ferofluid|CC BY 4.0
+Medical Models|Farkas Denes Gergo|CGTrader
+Small Medical Table|Combinators|CC BY 4.0
+Medical Props|coa white|CC BY 4.0
+Door|DJMaesen|CC BY 4.0
+Bookshelf|n-malmberg|CC BY 4.0
+
+#IT OFFICE MODELS
+(Sketchfab)
+Gaming Desktop PC|Yolala3D / Y3D|CC BY 4.0
+Gaming chair|Vlad|CC BY 4.0
+Red Gaming Chair|kane_sk06|CC BY 4.0
+Office Desk|bluecato|CC BY 4.0
+Sci-Fi Office Desk|NavyCalcro|CC BY 4.0
+Storage Cabinet|rickmaolly|CC BY 4.0
+Filing Cabinet|Mehdi Shahsavan|CC BY 4.0
+Velvet Bean Bag|Blerim Arifi|CC BY 4.0
+Electric Guitar|Skabl|CC BY 4.0
+Brown Sneakers|yanix|CC BY 4.0
+Pizza and Pizza Box|AMMediaGames|CC BY 4.0
+Food Pack|Evan|CC BY 4.0
+Soda Cans|bicho.salem|CC BY 4.0
+
+#FIRE BAY AND WEAPONS
+(Poly Haven, OpenGameArt)
+Barrel|Serhii Khromov|CC0
+Industrial textures|a52, rubberduck|CC0
+Pistol and scalpel|Mateusz Sadek|CC0
+
+#POSTER PHOTOS
+(Unsplash License)
+Diane Picchiottino
+Miikka Luotio
+Akram Huseyn
+
+#BOSS SOUNDS FROM FREESOUND
+Monster Growls and Grunt|LaurenPonder|CC BY 4.0
+Monster Roar|urupin|CC BY-NC 4.0
+Werewolf breathing|kd_jack|CC0
+
+#MADE WITH
+metal-cpp|Apple|Apache 2.0
+SDL2|Sam Lantinga|zlib
+stb|Sean Barrett|MIT
+cgltf|Johannes Kuhlmann|MIT
+json|Niels Lohmann|MIT
+Silkscreen|Jason Kottke|OFL
+Carlito|tyPoland Lukasz Dziedzic|OFL
+DejaVu|DejaVu Fonts|Free
+Rooms built in|Blender
+
+Models, images and sounds were resized,
+recoloured, cut or layered for this game.
+Links to everything are in CREDITS.md
+
+
+>No dermatology interns were harmed. Mostly.
