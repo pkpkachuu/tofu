@@ -204,8 +204,5 @@ exports/           rooms from Blender: picture, depth, camera
 
 ## Notes
 
-I designed the renderer's architecture and wrote its math.
-
 Rooms are built in Blender from models by a lot of talented people. Every one of them is in [CREDITS.md](CREDITS.md). The demo is free and non-commercial.
 
-<p align="center"><sub>A game by Pahulpreet Kaur (<a href="https://github.com/pkpkachuu">@pkpkachuu</a>)</sub></p>
