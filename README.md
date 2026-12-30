@@ -34,7 +34,7 @@ Resident Evil (2002) got film quality rooms out of a GameCube by not rendering t
 | **GPU time** | 1.8 ms of a 16.7 ms frame |
 | **Resolution** | 2940 x 1658 |
 | **Room data** | 148 MB of raw exports, packed to 23 MB in the app |
-| **Depth error after packing** | under 1 mm |
+| **Worst depth error after packing** | 0.96 mm, checked on every pixel of all 9 room exports |
 
 <sub>Frame numbers from the Metal HUD on an M4 MacBook Air with Low Power Mode on.</sub>
 
@@ -135,6 +135,18 @@ flowchart TB
 
 **Audio.** A small mixer on one SDL callback: random variations per sound, panning from the character's position on screen, a reverb made of four comb and two all-pass filters, and room sound that ducks under speech. Most effects were generated in code.
 
+## Engineering decisions
+
+| Problem | Solution | What it costs |
+|---|---|---|
+| The CPU writes bones while the GPU may still be reading them | Three bone buffers per character, one per frame in flight. A semaphore stops the CPU from getting more than 3 frames ahead, so a slot is never reused while it's being read | 3x the bone memory, up to 3 frames of queueing |
+| Raw depth is too big to ship | 16 bit logarithmic values. Error scales with distance (0.0064% at most), so the worst pixel in the whole game is off by 0.96 mm | Decoded back to 32 bit floats on load, so it saves disk and not GPU memory |
+| Depth precision runs out at the far end of a room | Reverse Z on a float buffer, where float precision and perspective cancel out | The depth clear and compare are flipped, which is easy to forget |
+| Posing a skeleton means walking a tree | Joints are sorted at load so parents come first. The pose is one forward pass over flat arrays, with no recursion or pointers | Every vertex's joint index is remapped once at load |
+| Rooms that change would need extra draws every frame | Layers are stacked once, when something changes | A burst of CPU work at that moment |
+
+**Not optimised yet.** The frame loop still allocates: poses are built in temporary vectors, and room names are strings. It fits easily in the frame today, and it's the first thing I'd change.
+
 ## Camisado
 
 <table>
@@ -183,6 +195,16 @@ cmake --build build
 If the shader step can't find `metal`, run `xcodebuild -downloadComponent MetalToolchain` once.
 
 > The character models come from Mixamo and can't be redistributed as files, so they aren't in this repository. The renderer builds without them, but to play the game, use the download.
+
+### Tests
+
+`math_test`, `game_test` and `char_test` are built with everything else.
+
+```sh
+./build/math_test && ./build/game_test && ./build/char_test
+```
+
+They check that reverse Z maps near to 1 and far to 0, that a rigid inverse round trips, that sliding along walls refuses only the blocked axis, that parents come before children after sorting, that the bind pose gives identity palettes, and that skinned vertices match a separate numpy implementation to within 0.001.
 
 ## Where things are
 
