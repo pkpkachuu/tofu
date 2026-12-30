@@ -22,3 +22,6 @@ voice_old/
 assets/sound_old/
 assets/*.glb
 assets/voice/
+exports/*.exr
+*.blend
+*.blend1
