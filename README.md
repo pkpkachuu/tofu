@@ -139,8 +139,8 @@ flowchart TB
 
 <table>
   <tr>
-    <td><img src="docs/hall_1.jpg" alt="The main hallway"></td>
-    <td><img src="docs/hall_2.jpg" alt="Reception"></td>
+    <td><img src="docs/game_hall.jpg" alt="In game, the main hallway"></td>
+    <td><img src="docs/game_office.jpg" alt="In game, the admin office"></td>
   </tr>
 </table>
 
