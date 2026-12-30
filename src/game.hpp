@@ -46,7 +46,7 @@ struct Input{ float turn, move; };
 
 inline void updatePlayer(const World& w, Player& p, Input in, float dt){
     const float turnSpeed = 2.5f;   //radians per second
-    const float moveSpeed = 1.5f;   //world units per second
+    const float moveSpeed = 1.02f;   //world units per second
     const float r = 0.2f;
     //turn first
     p.yaw += in.turn * turnSpeed * dt;

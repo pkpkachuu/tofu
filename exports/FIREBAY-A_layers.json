@@ -1,0 +1,96 @@
+{
+ "layers": [
+  {
+   "name": "pipe_1_burst",
+   "type": "replace",
+   "file": "FIREBAY-A_pipe_1_burst.png",
+   "x": 53,
+   "y": 240
+  },
+  {
+   "name": "pipe_2_burst",
+   "type": "replace",
+   "file": "FIREBAY-A_pipe_2_burst.png",
+   "x": 316,
+   "y": 311
+  },
+  {
+   "name": "pipe_3_burst",
+   "type": "replace",
+   "file": "FIREBAY-A_pipe_3_burst.png",
+   "x": 471,
+   "y": 371
+  },
+  {
+   "name": "pipe_4_burst",
+   "type": "replace",
+   "file": "FIREBAY-A_pipe_4_burst.png",
+   "x": 1090,
+   "y": 246
+  },
+  {
+   "name": "crates_A_smashed",
+   "type": "replace",
+   "file": "FIREBAY-A_crates_A_smashed.png",
+   "x": 164,
+   "y": 522
+  },
+  {
+   "name": "crates_B_smashed",
+   "type": "replace",
+   "file": "FIREBAY-A_crates_B_smashed.png",
+   "x": 1204,
+   "y": 384
+  },
+  {
+   "name": "pipe_1_fire",
+   "type": "add",
+   "file": "FIREBAY-A_pipe_1_fire.png",
+   "x": 0,
+   "y": 0,
+   "broken": "FIREBAY-A_pipe_1_fire_broken.png",
+   "bx": 53,
+   "by": 240
+  },
+  {
+   "name": "pipe_2_fire",
+   "type": "add",
+   "file": "FIREBAY-A_pipe_2_fire.png",
+   "x": 0,
+   "y": 0,
+   "broken": "FIREBAY-A_pipe_2_fire_broken.png",
+   "bx": 53,
+   "by": 240
+  },
+  {
+   "name": "pipe_3_fire",
+   "type": "add",
+   "file": "FIREBAY-A_pipe_3_fire.png",
+   "x": 0,
+   "y": 0,
+   "broken": "FIREBAY-A_pipe_3_fire_broken.png",
+   "bx": 53,
+   "by": 240
+  },
+  {
+   "name": "pipe_4_fire",
+   "type": "add",
+   "file": "FIREBAY-A_pipe_4_fire.png",
+   "x": 0,
+   "y": 0,
+   "broken": "FIREBAY-A_pipe_4_fire_broken.png",
+   "bx": 53,
+   "by": 240
+  },
+  {
+   "name": "power_on",
+   "type": "add",
+   "file": "FIREBAY-A_power_on.png",
+   "x": 0,
+   "y": 0,
+   "broken": "FIREBAY-A_power_on_broken.png",
+   "bx": 53,
+   "by": 240
+  }
+ ]
+}
