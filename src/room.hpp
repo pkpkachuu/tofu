@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <cmath>
 #include "core/math.hpp"
+#include "packed.hpp"
 
 struct RoomCamera {
     int width = 0, height = 0;
@@ -54,6 +55,11 @@ inline RoomCamera parseCamera(const std::string& path) {
 
 //raw float32, top row first, size must match
 inline std::vector<float> loadDepth(const std::string& path, int w, int h) {
+    if (path.size() > 4 && path.compare(path.size() - 4, 4, ".png") == 0) {//the small ones in the app
+        std::vector<float> p;
+        if (!loadPackedDepth(path, w, h, p)) throw std::runtime_error("cannot open depth file: " + path);
+        return p;
+    }
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in) throw std::runtime_error("cannot open depth file: " + path);
     size_t bytes = (size_t)in.tellg();

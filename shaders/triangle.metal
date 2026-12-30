@@ -126,3 +126,27 @@ fragment float4 char_fs(CharOut in [[stage_in]],
     float3 key = float3(0.55, 0.48, 0.36);
     return float4(base * (amb + key * ndl) * f.lightDir.w, 1.0);
 }
+
+ 
+//text and ui rects, one quad per call, coordinates are in a 640x360 ui space
+struct GlyphC { float x; float y; float w; float h; float u; float v; float uw; float vh; float r; float g; float b; float a; };
+struct TextOut { float4 position [[position]]; float2 uv; };
+vertex TextOut text_vs(uint vid [[vertex_id]], constant GlyphC& g [[buffer(0)]]) {
+    float2 c = float2(float(vid & 1), float((vid >> 1) & 1));
+    float2 p = float2(g.x + c.x * g.w, g.y + c.y * g.h);
+    TextOut o;
+    o.position = float4(p.x / 640.0 * 2.0 - 1.0, 1.0 - p.y / 360.0 * 2.0, 0.0, 1.0);
+    o.uv = float2(g.u + c.x * g.uw, g.v + c.y * g.vh);
+    return o;
+}
+fragment float4 text_fs(TextOut in [[stage_in]], constant GlyphC& g [[buffer(0)]], texture2d<float> atlas [[texture(0)]]) {
+    constexpr sampler s(filter::nearest, address::clamp_to_edge);
+    float a = atlas.sample(s, in.uv).r;
+    return float4(g.r, g.g, g.b, g.a * a);
+}
+
+fragment float4 text2_fs(TextOut in [[stage_in]], constant GlyphC& g [[buffer(0)]], texture2d<float> atlas [[texture(0)]]) {
+    constexpr sampler s(filter::linear, address::clamp_to_edge);
+    float a = atlas.sample(s, in.uv).r;
+    return float4(g.r, g.g, g.b, g.a * a);
+}

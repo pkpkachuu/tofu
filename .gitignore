@@ -13,3 +13,12 @@ assets/character.glb
 *.old4
 *.bak5
 *.bak6
+assets/*.glb
+!assets/test_skin.glb
+
+*.bak*
+build/
+voice_old/
+assets/sound_old/
+assets/*.glb
+assets/voice/
