@@ -1,0 +1,346 @@
+{
+  "scenes": {
+    "boss_blind": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "It's not even looking at me."
+        },
+        {
+          "who": "Intern",
+          "text": "I don't think it can see. Walk. Don't run."
+        }
+      ],
+      "still": true
+    },
+    "gen_not_yet": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "That thing will be on me the second this starts up."
+        }
+      ]
+    },
+    "exit_dead": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "No power. The generator has to be running."
+        }
+      ]
+    },
+    "firebay_not_yet": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "That's the way out. I can't leave without telling him."
+        }
+      ]
+    },
+    "admin_not_yet": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "IT office. Not now, I should get back to the cop first."
+        }
+      ]
+    },
+    "need_card": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "Locked. It wants an access card."
+        }
+      ]
+    },
+    "cop_intro": {
+      "lines": [
+        {
+          "who": "Cop",
+          "text": "My leg is killing me, and nobody has brought me any water since this morning."
+        },
+        {
+          "who": "Intern",
+          "text": "My name is Dr. Chad Summers, I'm a dermatology intern here. The hospital has been quite busy, so they called in all the non-essential staff today."
+        },
+        {
+          "who": "Cop",
+          "text": "Of all people, they send me the rash guy. Get to work, blister boy."
+        },
+        {
+          "who": "",
+          "text": "(sirens)"
+        },
+        {
+          "who": "Cop",
+          "text": "Hey. Pimple popper. Why are the sirens going?"
+        },
+        {
+          "who": "Intern",
+          "text": "No clue. The speaker said the hospital is on lockdown."
+        },
+        {
+          "who": "Cop",
+          "text": "You work here, and you've got no clue? Funny. Now shut up and listen. Something walked past that door a minute ago."
+        },
+        {
+          "who": "Intern",
+          "text": "Probably Dolores. She's on duty tonight."
+        },
+        {
+          "who": "Cop",
+          "text": "I've been a police officer for eighteen years, and I've never seen anybody walk like that."
+        },
+        {
+          "who": "Intern",
+          "text": "You're on a lot of painkillers."
+        },
+        {
+          "who": "Cop",
+          "text": "Dude, I know what I saw."
+        },
+        {
+          "who": "Intern",
+          "text": "Fine. Let me check outside."
+        },
+        {
+          "who": "Cop",
+          "text": "Keep your voice down and your head up, kid."
+        }
+      ],
+      "still": true,
+      "set": {
+        "lockdownSeen": 1
+      }
+    },
+    "orderly_dead": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "...Dolores? What happened to you?"
+        },
+        {
+          "who": "Intern",
+          "text": "My card won't let me go anywhere, and hers is still clipped on. I'm taking it. Sorry."
+        }
+      ],
+      "still": true,
+      "set": {
+        "orderlyDead": 1,
+        "cardLevel": 1
+      }
+    },
+    "cop_plan": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "It looks like the zombies from those films. I'm not kidding."
+        },
+        {
+          "who": "Cop",
+          "text": "No wonder the government had the whole workforce on duty. What's the fastest way out of here?"
+        },
+        {
+          "who": "Intern",
+          "text": "The fire bay? It's where they incinerate the research waste. It's been locked down for a while, and the main entrance won't work."
+        },
+        {
+          "who": "Intern",
+          "text": "I have Dolores's access card, but it's not enough."
+        },
+        {
+          "who": "Cop",
+          "text": "Isn't she your boss, eh? Don't big guns like her have access?"
+        },
+        {
+          "who": "Intern",
+          "text": "She's just a senior resident. That's reserved for the chief surgeons and researchers. Only the IT admin can change access."
+        },
+        {
+          "who": "Cop",
+          "text": "Then sneak into his office, Rash Guy."
+        }
+      ],
+      "still": true,
+      "set": {
+        "adminHint": 1
+      }
+    },
+    "terminal_note": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "A sticky note on the monitor: NOSPACEFORMYFAVBAND."
+        },
+        {
+          "who": "Intern",
+          "text": "...He really loved that band."
+        }
+      ],
+      "still": true
+    },
+    "terminal_ok": {
+      "lines": [
+        {
+          "who": "Terminal",
+          "text": "ACCESS GRANTED. Access card updated: LEVEL 2."
+        },
+        {
+          "who": "Intern",
+          "text": "Done. Now to get out of here."
+        }
+      ],
+      "still": true,
+      "set": {
+        "cardLevel": 2
+      }
+    },
+    "ambush": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "The door's opening... what?"
+        }
+      ],
+      "set": {
+        "ambushDone": 1
+      }
+    },
+    "cop_gun": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "Another one got into the office. They can open doors."
+        },
+        {
+          "who": "Cop",
+          "text": "Then take this. I'm not running anywhere on this leg."
+        },
+        {
+          "who": "Cop",
+          "text": "Get that exit open. Then come back for me, Rash Guy."
+        }
+      ],
+      "still": true,
+      "set": {
+        "hasGun": 1
+      }
+    },
+    "firebay_intro": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "What is that thing? Some prototype they threw out with the waste?"
+        },
+        {
+          "who": "Intern",
+          "text": "The fuel pipes. If I can set them off, the fire might hurt it."
+        }
+      ],
+      "still": true
+    },
+    "generator_on": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "Power's back. The exit should open now."
+        }
+      ],
+      "set": {
+        "genOn": 1
+      }
+    },
+    "ending_alone": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "I'm sorry. I can't go back."
+        }
+      ],
+      "set": {
+        "ending": 1
+      }
+    },
+    "ending_cop": {
+      "lines": [
+        {
+          "who": "Cop",
+          "text": "Took you long enough, kid."
+        },
+        {
+          "who": "Intern",
+          "text": "Don't call me kid. Let's go."
+        }
+      ],
+      "set": {
+        "ending": 2
+      },
+      "still": true
+    },
+    "you_died": {
+      "sub": true,
+      "lines": [
+        {
+          "text": "You died. Press Enter."
+        }
+      ]
+    },
+    "hall_two": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "Two of them. Make it count."
+        }
+      ]
+    },
+    "card_low": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "Dolores's card doesn't open this one."
+        }
+      ]
+    },
+    "exit_charging": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "It's still powering up. Come on, come on..."
+        }
+      ]
+    },
+    "boss_up": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "It heard the generator. Oh, come on!"
+        }
+      ]
+    },
+    "power_choice": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "It's open. I could just go... No. He's still in there."
+        }
+      ],
+      "still": true
+    },
+    "back_not_yet": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "Not yet. I have to finish this first."
+        }
+      ]
+    },
+    "ward_not_yet": {
+      "lines": [
+        {
+          "who": "Intern",
+          "text": "I can't. She'll come for the cop."
+        }
+      ]
+    }
+  }
+}
