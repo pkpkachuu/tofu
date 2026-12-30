@@ -24,7 +24,7 @@ inline Grid buildGrid(const RoomCamera& cam, const std::vector<float>& depth, fl
     g.h = (int)((area.y1 - area.y0) / cell);
     g.floorHits.assign((size_t)g.w * g.h, 0);
     g.obstHits.assign((size_t)g.w * g.h, 0);
-    for (int py = 0; py < cam.height; py += 4) {//step 4, you dont need every pixel
+    for (int py = 0; py < cam.height; py += 4) {//step 4, every pixel would be overkill
         for (int px = 0; px < cam.width; px += 4) {
             float d = depth[(size_t)py * cam.width + px];
             if (!(d > 0.0f)) continue;//void pixels
