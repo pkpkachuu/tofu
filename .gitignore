@@ -25,3 +25,4 @@ assets/voice/
 exports/*.exr
 *.blend
 *.blend1
+.comments_bak/
